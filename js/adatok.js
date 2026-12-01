@@ -60,7 +60,7 @@ cfg.users = {
   valto: { name: 'dr. Váltó Vera', profile: 'gyr', role: 'szakorvos', doctor: true, leader: { role: 'igazgatóhelyettes', scope: 'klinika' } },
   kotes: { name: 'Kötés Kinga', profile: 'gyr', role: 'nővér' },
   urlap: { name: 'Űrlap Ildikó', profile: 'gyr', role: 'asszisztens', note: 'engedélyfelelős; betegrekordok összevonására kijelölt' },
-  naptar: { name: 'Naptár Nóra', profile: 'gyr', role: 'asszisztens', note: 'MR-előjegyzés felelőse' },
+  naptar: { name: 'Naptár Nóra', profile: 'gyr', role: 'asszisztens', note: 'a képalkotó-előjegyzés felelőse' },
   ideg: { name: 'dr. Ideg Imre', profile: 'gyn', role: 'szakorvos', doctor: true, note: 'gyermekneurológus' },
   hullam: { name: 'Hullám Hédi', profile: 'gyn', role: 'nővér' },
   mutato: { name: 'dr. Mutató Mihály', leader: { role: 'igazgató', scope: 'klinika' } },
@@ -163,7 +163,7 @@ const VA = (profile, type, o) => Object.assign({ id: profile + ':' + type, profi
 const TPL = {
   areas: () => [
     AR('eng', 'gyr', 'Egyedi méltányossági engedélyek', 'urlap', null, ['urlap']),
-    AR('mr', 'gyr', 'MR-előjegyzés', 'naptar', 'kotes', ['naptar', 'kotes']),
+    AR('mr', 'gyr', 'Képalkotó-előjegyzés', 'naptar', 'kotes', ['naptar', 'kotes']),
     AR('rk', 'gyr', 'Radiológiai konzílium', null, null, []),
     AR('d2t', 'gyr', 'D2T-megbeszélés', null, null, []),
     AR('rez', 'gyr', 'Rezidensi teendők', null, null, ['gyakorlo', 'kiserlet']),
@@ -172,7 +172,7 @@ const TPL = {
     AR('eeg', 'gyn', 'EEG-labor', 'hullam', null, ['hullam'])
   ],
   variants: () => [
-    VA('gyr', 'vizsgalat', { name: 'MR-előjegyzés', area: 'mr', exams: ['MR', 'csontszcintigráfia', 'CT', 'ultrahang'], remind: 2 }),
+    VA('gyr', 'vizsgalat', { name: 'Képalkotó-előjegyzés', area: 'mr', exams: ['MR', 'CT', 'Csontszcintigráfia', 'ODM'], remind: 2 }),
     VA('gyr', 'labor', { name: 'Labor- és leletkövetés', area: 'rez' }),
     VA('gyr', 'engedely', { name: 'Terápiás engedély', area: 'eng', remind: 8 }),
     VA('gyr', 'radio', { flow: 'konz', name: 'Radiológiai konzílium', area: 'rk', extra: [{ id: 'ortho', label: 'Ortopédiai vonatkozás', kind: 'yn' }] }),

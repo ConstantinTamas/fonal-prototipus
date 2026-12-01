@@ -105,12 +105,10 @@ function crumbBack() {
   if (lm === 'archivum') return ['#/archivum', 'Archívum'];
   return ['#/sajat', nurse ? 'Teendőim' : 'Saját ügyeim'];
 }
-/* Az ügytípus neve a profil változatából (K4.2); az „MR-…” nevű vizsgálati változat más vizsgálatnál a közös nevet mutatja */
+/* Az ügytípus neve a profil változatából (K4.2). A képalkotó-előjegyzésnél (CT döntése, 2026-12-01) minden vizsgálatra ugyanaz a név áll. */
 function typeName(c) {
   const t = T.typeOf(c), v = T.variant(c.profileId, c.type), vn = v && v.name;
-  if (!vn) return t.name;
-  if (c.type === 'vizsgalat' && /^MR/.test(vn) && (c.data.exam || 'MR') !== 'MR') return t.general;
-  return vn;
+  return vn || t.name;
 }
 /* A megbeszélés rövid neve a sorokban */
 const meetWord = c => c.type === 'radio' ? 'konzílium' : c.type === 'd2t' ? 'D2T' : 'megbeszélés';
@@ -383,13 +381,15 @@ function rowsBlock(id, title, items, opts) {
 function listView(key) {
   const pr = T.state().prefs[T.me()], v = pr && pr.lv ? pr.lv[key] : null;
   if (v === 'tabla' || v === 'sorok') return v;
+  /* Az Oszlopok csak „A profil összes áreája” listán érvényes; máshol a lista az alapnézetében nyílik */
+  if (v === 'oszlopok' && key === BOARD_KEY) return v;
   if (key === 'sajat') return T.U(T.me()).role === 'asszisztens' ? 'tabla' : 'sorok';
   /* Az ügyeleti lista és a napirend alapból soros (a tétel megnyitás nélkül mindent mutat, K8.3; a napirend sorában az előszűrés); bárki átválthat */
   return key === 'ugyelet' || key.indexOf('nap:') === 0 ? 'sorok' : 'tabla';
 }
 function viewSwitch(key) {
-  const v = listView(key);
-  return `<div class="seg view-seg" role="group" aria-label="Megjelenés">${[['tabla', 'Táblázat'], ['sorok', 'Sorok']].map(x => `<button type="button" aria-pressed="${v === x[0]}" data-act="lv" data-lv="${x[0]}" data-key="${esc(key)}" data-k="lv-${x[0]}">${x[1]}</button>`).join('')}</div>`;
+  const v = listView(key), opts = [['tabla', 'Táblázat'], ['sorok', 'Sorok']].concat(key === BOARD_KEY ? [['oszlopok', 'Oszlopok']] : []);
+  return `<div class="seg view-seg" role="group" aria-label="Megjelenés">${opts.map(x => `<button type="button" aria-pressed="${v === x[0]}" data-act="lv" data-lv="${x[0]}" data-key="${esc(key)}" data-k="lv-${x[0]}">${x[1]}</button>`).join('')}</div>`;
 }
 /* Egy munkafolyamat fut az áreában, ha egyetlen bekapcsolt ügytípus vagy saját ügytípus ügyei állnak itt: ott lépés szerint, különben kategória szerint */
 function areaGroup(aid) {
@@ -491,6 +491,79 @@ function tableBlock(id, title, items, opts) {
   const body = tableGroups(items, G).map(g => { const gid = pre + g.gid;
     return `<tbody${ui.coll[gid] ? ' class="is-collapsed"' : ''}>${groupHead(g, cols, gid)}${g.items.map(it => tableRow(it, { yn, cat: G.kind !== 'step', cols, noPrompt: opts.noPrompt })).join('')}</tbody>`; }).join('');
   return `<section class="group" aria-labelledby="${id}">${head}${opts.note ? `<p class="group-note">${opts.note}</p>` : ''}<table class="wt${yn.length ? ' has-yn' : ''}" aria-labelledby="${id}">${thead}${body}</table></section>`;
+}
+
+/* ---------------- Oszlopok: a profil összes áreája egy oldalon (CT döntése, 2026-12-01; docs/design/2026-12-01-tablanezet/TERV.md) ----------------
+   Csak áttekintés: egy oszlop egy área, egy kártya egy ügy, amelyen nyitott munka van. Áthúzás, léptetés és szűrés nincs; a kártya az ügyet
+   nyitja meg. A kártyák köre, a részük és a sorrendjük a tárból jön (T.board); itt a rajzolás. Részenként legfeljebb öt kártya, a többit
+   a munkalista ugyanazon részére vivő link mutatja. Új szín nincs: a színt a lépéscímke hordozza, a piros csak a késésé. */
+const BOARD_KEY = 'ml:profil', BOARD_MAX = 5;
+/* A rész neve és a munkalista ugyanazon részének címsora (a „További N a munkalistán” link célja; oda kerül a fókusz) */
+const BOARD_PART_UI = { unassigned: ['Felelős nélkül', 'felelos-nelkul'], working: ['Ezen dolgozz!', 'ezen-dolgozz'], waiting: ['Kire várunk?', 'kire-varunk'] };
+const BOARD_PART_HEAD = { 'felelos-nelkul': 'h-fn', 'ezen-dolgozz': 'h-wd', 'kire-varunk': 'h-wv' };
+/* A kártyán: kire várunk, a lépés várakozási címzettje („radiológia”, „fogadó intézmény”), mint a valódi rendszerben (a terv 5.2) */
+function waitWho(c) {
+  return (T.stepDef(c) || {}).wait || '';
+}
+/* A kártya dátuma: 7 napon belül szóval („ma”, „holnap”, „5 nap múlva”), azon túl a naptári nap, más évben évszámmal */
+function cardDate(iso) {
+  const n = D.diff(iso, today());
+  if (n === 0) return 'ma'; if (n === 1) return 'holnap'; if (n > 1 && n < 7) return n + ' nap múlva';
+  return fmtDate(iso);
+}
+/* A dátum neve azt mondja meg, honnan jön a dátum (a T.caseDate ágai szerint): ugyanaz a nap az egyik kártyán időablak vége, a másikon megbeszélés */
+function dateName(c) {
+  const d = c.data || {};
+  if (c.type === 'engedely' && c.step === 'erv' && d.expiresOn) return 'Lejárat';
+  if (c.due) return 'Határidő';
+  if (c.type === 'vizsgalat') return d.appointment ? 'Időpont' : 'Időablak vége';
+  if (c.type === 'labor') return 'Várható eredmény';
+  if (c.meeting && ['bej', 'nap', 'atg'].indexOf(c.step) > -1) return 'Megbeszélés';
+  if (c.type === 'atadas') return 'Tervezett átadás';
+  return 'Határidő';
+}
+/* A kártya felső sora: a késés pirosan; a várakozónál kire várunk és mióta; a nyitott és a folyamatban lévő ügynél a dátum a nevével;
+   a csak teendő miatt fent lévő kész vagy lezárt ügynél nincs. A késés a tár kiszámolt jelzőiből jön (x.caseLate, x.expired). */
+function cardWhen(x) {
+  const c = x.c;
+  if (x.caseLate) return { late: true, text: x.expired ? D.diff(today(), c.data.expiresOn) + ' napja lejárt' : T.relDue(T.caseDate(c)) };
+  const k = T.cat(c);
+  if (k === 'V') { const t = [waitWho(c), c.waitSince ? T.waitLen(c.waitSince) : ''].filter(Boolean).join(' · '); return t ? { wait: true, text: t } : null; }
+  if (k !== 'Ny' && k !== 'F') return null;
+  const dt = T.caseDate(c);
+  return dt ? { text: dateName(c) + ': ' + cardDate(dt) } : null;
+}
+/* A kártya: mikorra, a beteg, az ügy címe, a lépés címkéje, a nyitott teendők. Az egész kártya egyetlen link az ügyre; a neve „Beteg: cím”,
+   fókuszkor leírásként a lépés, a felső sor és a teendők. Felelős, TAJ és gomb nincs rajta (a terv 5.4) */
+function boardCardHtml(x) {
+  const c = x.c, p = x.p, id = 'k-' + c.id, w = cardWhen(x), adm = p && T.openAdmission(p.id), freeT = x.ts.filter(t => !t.owner).length;
+  const desc = [id + '-s'].concat(w ? [id + '-w'] : [], x.ts.length ? [id + '-t'] : []).join(' ');
+  const when = w ? `<p class="bcard-when${w.late ? ' late' : ''}" id="${id}-w">${w.late ? ico('alert') : ''}${w.wait ? sr('Kire várunk: ') : ''}${esc(w.text)}</p>` : '';
+  const pt = !p ? '<span class="muted">Beteg nélkül</span>' : p.name ? esc(p.name) : `<span class="muted">Név nélkül · ${esc(T.patientId(p))}</span>`;
+  const tasks = x.ts.length ? `<p class="bcard-tasks" id="${id}-t">${ico('sub')}${x.ts.length} teendő${x.lateT.length ? `<span class="late"> · ${ico('alert')}${x.lateT.length} késik</span>` : ''}${freeT ? ' · ' + freeT + ' felelős nélkül' : ''}</p>` : '';
+  return `<li class="bcard${x.late ? ' is-late' : ''}">${when}<a class="bcard-link" href="#/ugy/${c.id}" aria-describedby="${desc}" data-k="bc:${c.id}"><span class="bcard-pt">${pt}${adm ? `<span class="tag">${sr(', ')}${ico('bed')}Fekvő</span>` : ''}</span>${sr(': ')}<span class="bcard-what">${esc(T.caseTitle(c))}</span></a>
+    <p class="bcard-state" id="${id}-s">${stepPill(c)}</p>${tasks}</li>`;
+}
+/* Az oszlop: a feje az área neve (a munkalistájára visz) és a számok (a rejtett kártyákkal együtt); a részek a munkalista sorrendjében, az üres
+   rész nélkül. A „További” link a munkalista nézetére visz (a csak megbeszélést tartó área is), a rész címsorára téve a fókuszt. */
+function boardColumn(col) {
+  const A = col.area, aid = A.id, hid = 'oszlop-' + aid;
+  const n = col.count ? `<span class="bcol-n">${col.count} ügy${col.late ? `<span class="late"> · ${ico('alert')}${col.late} késik</span>` : ''}</span>` : '<span class="bcol-n">Most nincs nyitott ügy.</span>';
+  const head = `<h2 class="bcol-head" id="${hid}"><a href="#/munkalistak/${aid}" data-k="bh:${aid}">${esc(A.name)}</a>${sr(', ')}${n}</h2>`;
+  if (!col.count) return `<section class="bcol" aria-labelledby="${hid}">${head}</section>`;
+  const body = col.parts.map(pt => {
+    const list = pt.items, more = list.length - BOARD_MAX, ui2 = BOARD_PART_UI[pt.key];
+    if (!list.length) return '';
+    return `<h3 class="bgrp">${esc(ui2[0])} <span class="count">${list.length}</span></h3><ul class="bcards">${list.slice(0, BOARD_MAX).map(boardCardHtml).join('')}</ul>`
+      + (more > 0 ? `<p class="bmore"><a href="#/munkalistak/${aid}/munkalista?resz=${ui2[1]}">További ${more} a munkalistán${sr(': ' + A.name + ', ' + ui2[0])} <span aria-hidden="true">→</span></a></p>` : '');
+  }).join('');
+  return `<section class="bcol" aria-labelledby="${hid}">${head}<div class="bcol-body">${body}</div></section>`;
+}
+/* Az áreák magyar ábécérendben (a munkalista áreasorával közös rendező); ha a profilban nincs área, megmondjuk, ki vehet fel */
+function boardHtml(prof) {
+  const cols = T.board(prof);
+  if (!cols.length) return '<p class="empty">A profilodban még nincs área. Áreát a profil adminja vehet fel a Beállításokban.</p>';
+  return `<div class="board${cols.length > 5 ? ' is-dense' : ''}">${cols.map(boardColumn).join('')}</div>`;
 }
 
 /* ---------------- Ügyeleti tételek (K8) ---------------- */
@@ -1259,18 +1332,22 @@ function vMunkalistak(areaArg, viewArg) {
   /* A munkalista alapból táblázat (CT, 2026-11-20); a választás listánként (área, a profil összes áreája, a klinika, saját nézet) és nézőnként
      megmarad. A napirend soros marad. Táblázatban az áreák listája a táblázat fölé kerül, hogy a táblázat a teljes szélességet kapja;
      a helye az área választásához igazodik, így fülváltáskor (napirend, kész nézetek) nem ugrik. */
-  const lvKey = 'ml:' + (saved ? 'n-' + saved.id : area), navTop = listView(lvKey) === 'tabla', table = view !== 'napirend' && navTop;
+  const lvKey = 'ml:' + (saved ? 'n-' + saved.id : area), lv = listView(lvKey), board = lv === 'oszlopok', navTop = lv === 'tabla' || board, table = view !== 'napirend' && lv === 'tabla';
   ui.lv = table ? 'tabla' : 'sorok';
   const group = area === 'profil' || area === 'klinika' ? { kind: 'cat' } : areaGroup(area);
   const K = keep(), counts = aid => { const A = T.areaList(aid, { keep: K }); const all = A.working.concat(A.waiting, A.unassigned); return [all.length, all.filter(i => i.late).length]; };
-  const navArea = cfg.areaOrder[prof].map(aid => { const n = counts(aid); return `<li><a href="#/munkalistak/${aid}"${!saved && aid === area ? ' aria-current="page"' : ''}><span>${esc(cfg.areas[aid].name)}</span><span class="n${n[1] ? ' late' : ''}">${n[0]}${n[1] ? sr(', ebből ' + n[1] + ' késik') : ''}</span></a></li>`; }).join('');
+  /* Az áreasor magyar ábécérendben, az Oszlopokkal közös rendezővel (a táblanézet terve, 4.1). Oszlopokban az áreák nincsenek a sávban:
+     ők az oszlopok fejei, és a munkalistájukra onnan jutsz (így egy áreáról nem áll két szám a lapon) */
+  const navArea = board ? '' : T.areasByName(prof).map(aid => { const n = counts(aid); return `<li><a href="#/munkalistak/${aid}"${!saved && aid === area ? ' aria-current="page"' : ''}><span>${esc(cfg.areas[aid].name)}</span><span class="n${n[1] ? ' late' : ''}">${n[0]}${n[1] ? sr(', ebből ' + n[1] + ' késik') : ''}</span></a></li>`; }).join('');
   const myViews = T.state().views.filter(v => v.user === uid);
   const A = cfg.areas[area], who = A && !saved && (A.owner || A.deputy) ? ' · felelős: ' + (A.owner ? userName(A.owner) : 'nincs') + (A.deputy ? ' · helyettes: ' + userName(A.deputy) : '') : '';
   let h = `<div class="page-head"><div><h1 tabindex="-1" data-k="h1">${saved ? esc(saved.name) : area === 'profil' ? 'A profil összes áreája' : area === 'klinika' ? 'A klinika: amit láthatsz' : esc(A.name)}</h1>
     <p class="lede">${esc(T.profileName(prof))} · ${esc(D.long(today()))}${saved ? ' · saját nézet, csak neked látszik' : esc(who)}</p></div>${view !== 'napirend' ? `<div class="head-actions">${viewSwitch(lvKey)}</div>` : ''}</div>
-    <div class="wl${navTop ? ' is-table' : ''}"><nav class="wl-nav" aria-label="Áreák és nézetek"><div><h2>Áreák</h2><ul>${navArea}<li><a href="#/munkalistak/profil"${!saved && area === 'profil' ? ' aria-current="page"' : ''}><span>A profil összes áreája</span></a></li>${T.isDoctor(uid) ? `<li><a href="#/munkalistak/klinika"${!saved && area === 'klinika' ? ' aria-current="page"' : ''}><span>A klinika: amit láthatsz</span></a></li>` : ''}</ul></div>
+    <div class="wl${navTop ? ' is-table' : ''}${board ? ' is-board' : ''}"><nav class="wl-nav" aria-label="Áreák és nézetek"><div><h2>Áreák</h2><ul>${navArea}<li><a href="#/munkalistak/profil"${!saved && area === 'profil' ? ' aria-current="page"' : ''}><span>A profil összes áreája</span></a></li>${T.isDoctor(uid) ? `<li><a href="#/munkalistak/klinika"${!saved && area === 'klinika' ? ' aria-current="page"' : ''}><span>A klinika: amit láthatsz</span></a></li>` : ''}</ul></div>
       ${navTop && !myViews.length ? '' : `<div><h2>Saját nézeteim</h2>${myViews.length ? `<ul>${myViews.map(v => `<li><a href="#/munkalistak/n-${v.id}"${saved && saved.id === v.id ? ' aria-current="page"' : ''}><span>${esc(v.name)}</span></a></li>`).join('')}</ul>` : '<p class="hint" style="margin-top:0">Még nincs. A szűrők beállítása után mentheted.</p>'}</div>`}</nav>
     <div class="wl-main">`;
+  /* Oszlopokban a lap a teljes listát mutatja: kész nézet, szűrés, rendezés és nézetmentés nincs (a szűrőparamétert sem veszi figyelembe) */
+  if (board) return h + boardHtml(prof) + '</div></div>';
   const seg = !saved && views.length > 1 ? `<ul class="seg" aria-label="Nézetek">${views.map(v => `<li><a href="#/munkalistak/${area}/${v[0]}"${v[0] === view ? ' aria-current="page"' : ''}>${esc(v[1])}</a></li>`).join('')}</ul>` : '';
   if (view === 'napirend') return h + (seg ? `<div class="wl-tools">${seg}</div>` : '') + agendaHtml(area) + '</div></div>';
   /* A szűrők, a rendezés és a nézetmentés egy panelben, amely a nézetfülek sorából nyílik (a bírálat sűrűségi pontja): így a lista feljebb kerül.
@@ -1433,7 +1510,7 @@ function vArchivum() {
   const shown = res.slice(0, lim);
   return `<div class="page-head"><div><h1 tabindex="-1" data-k="h1">Archívum és keresés</h1><p class="lede">Nyitott és lezárt ügyek és ügyeleti tételek között; csak azt mutatja, amit a szerepköröd szerint láthatsz.</p></div></div>
     <form class="search-form" data-form="arch" role="search" aria-label="Ügyek keresése">
-      <div class="field"><label class="field-label" for="ar-text">Mit keresel?</label><input class="text-input" id="ar-text" type="search" list="cimkek" data-arch="text" data-k="ar-text" value="${esc(a.text || '')}" placeholder="gyógyszer, vizsgálat, döntés, címke…" autocomplete="off"><datalist id="cimkek">${labels.map(l => `<option value="${esc(l)}">`).join('')}</datalist></div>
+      <div class="field"><label class="field-label" for="ar-text">Mit keresel?</label><span class="field-hint" id="ar-text-h">Bármilyen szóra kereshetsz, például egy diagnózisra. Mindegy, hogy latinosan vagy magyarosan írod.</span><input class="text-input" id="ar-text" type="search" list="cimkek" data-arch="text" data-k="ar-text" value="${esc(a.text || '')}" autocomplete="off" aria-describedby="ar-text-h"><datalist id="cimkek">${labels.map(l => `<option value="${esc(l)}">`).join('')}</datalist></div>
       <div class="field"><label class="field-label" for="ar-patient">Beteg</label><input class="text-input" id="ar-patient" type="search" data-arch="patient" data-k="ar-patient" value="${esc(a.patient || '')}" placeholder="név, TAJ vagy ideiglenes azonosító" autocomplete="off"></div>
       ${sel('type', 'Ügytípus', types, 'mind')}${sel('period', 'Időszak', [['honap', 'az elmúlt hónap'], ['negyedev', 'az elmúlt negyedév'], ['ev', 'az elmúlt év']], 'bármikor')}
       ${sel('state', 'Állapot', [['closed', 'lezárt'], ['open', 'nyitott']], 'nyitott és lezárt')}</form>
@@ -2194,7 +2271,7 @@ function membersSection(prof) {
     ${members.length + gone.length ? `<ul class="plain-list members">${members.concat(gone).map(row).join('')}</ul>` : '<p class="grp-empty">A profilnak még nincs tagja.</p>'}${roleHistory([prof])}</section>`;
 }
 /* A névelő a szó elejéhez igazodik: „az osztályvezetői”, „a főnővéri” */
-/* A névelő: magánhangzóval kezdődő szó előtt „az”; a magánhangzóval ejtett betűszó előtt is („az MR-előjegyzés”) */
+/* A névelő: magánhangzóval kezdődő szó előtt „az”; a magánhangzóval ejtett betűszó előtt is („az MR-vizsgálat”) */
 const art = w => /^[aáeéiíoóöőuúüű]/i.test(w) || /^[FLMNRSX](?=[A-ZÁÉÍÓÖŐÚÜŰ0-9-])/.test(w) ? 'az' : 'a';
 function outText(L) {
   const items = [L.cases.length ? L.cases.length + ' nyitott ügye' : '', L.tasks.length ? L.tasks.length + ' teendője' : ''].filter(Boolean);
@@ -2549,6 +2626,8 @@ function renderAll() {
     if (r.name === 'ugy' && T.Cs(r.args[0]) && ['write', 'read'].indexOf(T.caseAccess(T.Cs(r.args[0]))) > -1) T.ops.openCase(r.args[0]);
     if (r.name === 'naplo' && T.canAudit()) T.ops.auditQuery(r.args[0]);
     if (['sajat', 'ugyelet', 'osszesito', 'munkalistak', 'archivum'].indexOf(r.name) > -1) { T.rememberView(location.hash); ui.lastMain = r.name; }
+    /* Az Oszlopok „További N” linkje után a munkalista célrészének csukott csoportjai kinyílnak, hogy a rejtett tételek biztosan látsszanak */
+    if (r.name === 'munkalistak' && BOARD_PART_HEAD[r.q.resz]) { const pre = 'munkalistak:' + (r.args[0] || '') + ':' + BOARD_PART_HEAD[r.q.resz] + ':'; Object.keys(ui.coll).forEach(k => { if (k.indexOf(pre) === 0) delete ui.coll[k]; }); }
   }
   const nyit = changed && !anon && r.name === 'beallitasok' && r.q.nyit ? openFromLink(r) : null;
   document.getElementById('fejlec').innerHTML = anon ? anonHeader() : header();
@@ -2556,6 +2635,8 @@ function renderAll() {
   if (nyit) { const el = document.querySelector('#tartalom [data-k="' + CSS.escape(nyit) + '"]'); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center' }); } }
   /* A kiinduló ügy lenyitott listájából a teendő az ügy teendői közé visz: oda kerül a fókusz */
   if (changed && !anon && r.name === 'ugy' && r.q.teendo) { const el = document.querySelector('#tartalom [data-k="tli:' + CSS.escape(r.q.teendo) + '"]'); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center' }); } }
+  /* Az Oszlopok „További N a munkalistán” linkje a munkalista ugyanazon részére visz: a rész címsorára kerül a fókusz */
+  if (changed && !anon && r.name === 'munkalistak' && BOARD_PART_HEAD[r.q.resz]) { const el = document.querySelector('#tartalom #' + BOARD_PART_HEAD[r.q.resz]) || document.querySelector('#tartalom .group-title'); if (el) { el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start' }); } }
 }
 /* A főoldal „Lépések és adatok” és „Új ügytípus” linkje a szerkesztőt nyitja meg: a változatét, a saját ügytípus lépéseiét, a megbeszélését, vagy az újat */
 function openFromLink(r) {
@@ -2682,8 +2763,8 @@ act.undo = el => {
     if (el) el.focus();
   }
 };
-/* A nézetváltó (Táblázat / Sorok): listánként és nézőnként megmarad (a böngésző tárában, a néző beállításai között) */
-act.lv = el => { const key = el.getAttribute('data-key'), v = el.getAttribute('data-lv'), uid = T.me(), pr = T.state().prefs[uid] || {}; T.pref(uid, { lv: Object.assign({}, pr.lv || {}, { [key]: v }) }); ui.focus = 'lv-' + v; renderMain(); };
+/* A nézetváltó (Táblázat / Sorok, „A profil összes áreája” listán Oszlopok is): listánként és nézőnként megmarad (a böngésző tárában, a néző beállításai között) */
+act.lv = el => { const key = el.getAttribute('data-key'), v = el.getAttribute('data-lv'), uid = T.me(), pr = T.state().prefs[uid] || {}; if (v === 'oszlopok' && key !== BOARD_KEY) return; T.pref(uid, { lv: Object.assign({}, pr.lv || {}, { [key]: v }) }); ui.focus = 'lv-' + v; renderMain(); };
 /* A táblázat csoportja összecsukható; a fejléc csukva is kiírja a darabszámot és a késéseket. Újrarajzolás nélkül, a fókusz a gombon marad */
 act['lv-group'] = el => { const g = el.getAttribute('data-g'); ui.coll[g] = !ui.coll[g]; el.setAttribute('aria-expanded', String(!ui.coll[g])); const tb = el.closest('tbody'); if (tb) tb.classList.toggle('is-collapsed', !!ui.coll[g]); };
 act['task-done'] = el => { const key = el.getAttribute('data-key') || 'task:' + el.getAttribute('data-id'); const r = T.ops.closeTask(el.getAttribute('data-id')); withUndo(key, 'Lezárva.', r); toast('Kész.'); renderMain(); };
@@ -3198,7 +3279,8 @@ forms['save-view'] = () => {
   const name = (ui.f.vname || '').trim(); if (!name) return;
   const r = parseHash(); let area = r.args[0] || 'profil', view = r.args[1] || 'munkalista';
   if (area.indexOf('n-') === 0) { const v = T.state().views.find(x => x.id === area.slice(2)); area = v.spec.area; view = v.spec.view; }
-  const res = T.ops.saveView(name, { area, view, q: r.q }); ui.f = {}; toast('Mentve: „' + name + '”. Csak neked látszik; a közös menü nem bővült.');
+  const q = Object.assign({}, r.q); delete q.resz;
+  const res = T.ops.saveView(name, { area, view, q }); ui.f = {}; toast('Mentve: „' + name + '”. Csak neked látszik; a közös menü nem bővült.');
   go('#/munkalistak/n-' + T.state().views[T.state().views.length - 1].id);
 };
 forms.arch = () => {};
@@ -3270,6 +3352,7 @@ document.addEventListener('change', e => {
 function wlFilterChange(el) {
   const r = parseHash(), q = Object.assign({}, r.q); const name = el.getAttribute('data-name'), v = el.value;
   if (v) q[name] = v; else delete q[name];
+  delete q.resz;
   const qs = Object.keys(q).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k])).join('&');
   const base = '#/munkalistak' + (r.args.length ? '/' + r.args.join('/') : '');
   ui.entered = base + (qs ? '?' + qs : ''); ui.focus = el.getAttribute('data-k');

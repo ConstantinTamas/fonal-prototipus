@@ -30,7 +30,7 @@ window.FONAL_SUGO = {
     {
       "id": "asszisztens",
       "nev": "Asszisztens",
-      "kinek": "az MR-előjegyzésért és az engedélyekért felelős asszisztens",
+      "kinek": "a képalkotó-előjegyzésért és az engedélyekért felelős asszisztens",
       "kezdd_itt": [
         "kezdokepernyo",
         "munkalistak",
@@ -94,7 +94,7 @@ window.FONAL_SUGO = {
     },
     {
       "id": "elojegyzes",
-      "nev": "MR, engedély, labor"
+      "nev": "Képalkotó vizsgálat, engedély, labor"
     },
     {
       "id": "elakadas",
@@ -264,7 +264,7 @@ window.FONAL_SUGO = {
       "lepesek": [
         "**Másnak adod ki az új ügyet.** Ha nem te leszel a felelős, magától figyelő leszel: akkor is, ha egy kollégát választasz, és akkor is, ha nem választasz, és az área felelőse viszi.",
         "**Teendőből kapcsolt ügyet indítasz,** és nem te viszed tovább.",
-        "**MR-előjegyzés.** A kérő orvos mindig figyelő; ha orvos indítja, alapból ő a kérő. Ha konzíliumi döntésből indul a vizsgálat, a bejelentő és a döntést rögzítő kolléga is figyelő lesz.",
+        "**Képalkotó-előjegyzés.** A kérő orvos mindig figyelő; ha orvos indítja, alapból ő a kérő. Ha konzíliumi döntésből indul a vizsgálat, a bejelentő és a döntést rögzítő kolléga is figyelő lesz.",
         "**A folytatás örökli a figyelőket:** az engedély hosszabbítása, az új kérelem az elutasítottra hivatkozva, és az új előjegyzés a lemondott vizsgálatból.",
         "**Átadod az ügyet** az **Átadás kollégának** gombbal: figyelő leszel. Ha nem a saját helyedet adod át, az eddigi felelős is figyelő lesz.",
         "**Kézzel:** az ügy oldalán **Adatok** → **Szerkesztés** → **Figyelő**. Ehhez szerkesztési jog kell."
@@ -374,7 +374,7 @@ window.FONAL_SUGO = {
       "lepesek": [],
       "pontok": [
         "Terápiás engedély: a lejárat előtt 8 héttel, a felelősnek és a kezelőorvosnak.",
-        "MR-előjegyzés: ha az időablak vége előtt 2 héttel még nincs időpont.",
+        "**Képalkotó-előjegyzés:** ha az időablak vége előtt 2 héttel még nincs időpont.",
         "Konzíliumi bejelentés: a bejelentési határidő napján, ha a bejelentés hiányos.",
         "Labor- és leletkövetés: ha a várható nap elmúlt, és nincs eredmény.",
         "Átadás felnőtt ellátásba: a tervezett nap előtt 3 hónappal."
@@ -557,7 +557,7 @@ window.FONAL_SUGO = {
       ],
       "lepesek": [
         "Írd a fejléc keresőjébe a beteg nevének elejét vagy a TAJ-t, és nyisd meg a kártyáját.",
-        "Kattints az **Új ügy** gombra, és válaszd ki az ügytípust, például **MR-előjegyzés**.",
+        "Kattints az **Új ügy** gombra, és válaszd ki az ügytípust, például **Képalkotó-előjegyzés**.",
         "Töltsd ki, amit most tudsz. Csak a beteg és az ügytípus kötelező; a többi később is pótolható.",
         "Döntsd el, ki viszi: **én**, **más** vagy **egyelőre senki**. A **más** után gépeld a kolléga nevét a **Ki?** mezőbe, és válaszd ki a listából.",
         "Nézd meg a mentőgomb feliratát, és kattints rá."
@@ -886,7 +886,14 @@ window.FONAL_SUGO = {
         "táblázat",
         "sorok",
         "nézet",
-        "lista"
+        "lista",
+        "oszlopok",
+        "oszlop",
+        "tábla",
+        "táblanézet",
+        "kártyák",
+        "egy oldalon",
+        "áttekintés"
       ],
       "kapcsolodo": [
         "felelos-nelkul",
@@ -896,14 +903,15 @@ window.FONAL_SUGO = {
       "lepesek": [
         "Kattints a fejlécben a **Munkalisták** pontra.",
         "Válaszd ki az áreát. A szám mellette a nyitott tételeké; ha piros, van köztük lejárt.",
-        "Válassz nézetet, például az MR-nél **Előjegyzendők** vagy **Időpontra vár**.",
+        "Válassz nézetet, például a képalkotó-előjegyzésnél **Előjegyzendők** vagy **Időpontra vár**.",
         "Szűréshez kattints a **Szűrés és rendezés** gombra. A választás azonnal érvényes.",
         "Ha gyakran kell ugyanez: **Mentés saját nézetként**, adj neki nevet, és mentsd. A **Saját nézeteim** között találod; csak neked látszik."
       ],
       "pontok": [
         "A munkalista alapból táblázatban nyílik. A **Táblázat** és a **Sorok** gombbal váltasz; a választásod listánként megmarad.",
         "**A profil összes áreája**: minden área egy listában. Orvosként **A klinika: amit láthatsz** listában más profilok bent fekvő betegeinek nyitott ügyeit is olvashatod.",
-        "Ha szűrés van beállítva, a gombon a szűrők száma áll, mellette szóban is, mire szűrsz."
+        "Ha szűrés van beállítva, a gombon a szűrők száma áll, mellette szóban is, mire szűrsz.",
+        "**Oszlopok**: **A profil összes áreája** listán a **Táblázat** és a **Sorok** mellett az **Oszlopok** gombot is választhatod. Minden área egy oszlop, egy oldalon; a kártyán a beteg neve, az ügy, a lépés és a határidő áll, a késés piros. Kattintásra megnyílik az ügy; léptetni ott vagy a listán tudsz."
       ]
     },
     {
@@ -940,6 +948,7 @@ window.FONAL_SUGO = {
         "Szűkíts a lezárási ok szerint, például csak az „elutasítva” okkal lezártakra. Ha sok a találat, lapozz tovább."
       ],
       "pontok": [
+        "Bármilyen szóra kereshetsz, például egy diagnózisra; a legtöbb szónál mindegy, hogy latinosan vagy magyarosan írod.",
         "Az ügyeleti tételeket is megtalálod: **Ügytípus** → **Ügyeleti tétel (mindkét irány)**.",
         "Címkét az ügy oldalán, a **Címkék** résznél adsz hozzá. A címkekészlet közös, és a címke a lezárt ügyön is megmarad, így az eset később a beteg neve nélkül is visszakereshető.",
         "Csak azt látod, amit a szerepköröd enged: más profil ügyéből csak a fejlécet."
@@ -1125,7 +1134,7 @@ window.FONAL_SUGO = {
         "**Munkalisták** → **Radiológiai konzílium** → **Napirend**.",
         "A megbeszélt esetnél kattints a **Megbeszéltük**, majd a **Döntés rögzítése…** gombra.",
         "Írd be a döntést.",
-        "Adj hozzá teendőt: mit kell tenni, ki a felelős, mi a határidő. Ha a munka egy másik área dolga, a **Kapcsolt ügy indul belőle** mezőben válaszd ki az ügytípust, például **MR-előjegyzés**.",
+        "Adj hozzá teendőt: mit kell tenni, ki a felelős, mi a határidő. Ha a munka egy másik área dolga, a **Kapcsolt ügy indul belőle** mezőben válaszd ki az ügytípust, például **Képalkotó-előjegyzés**.",
         "Mentsd el a döntést."
       ],
       "pontok": [
@@ -1136,15 +1145,19 @@ window.FONAL_SUGO = {
     },
     {
       "id": "mr-elojegyzes",
-      "cim": "MR-felelősként: hogyan viszem végig az előjegyzést?",
-      "roviden": "A Munkalisták MR-előjegyzés áreájában, a sor végi gombokkal, lépésről lépésre. Ki és mikor léptetett, magától rögzül.",
-      "hol": "Munkalisták → MR-előjegyzés",
+      "cim": "Előjegyzési felelősként: hogyan viszem végig az előjegyzést?",
+      "roviden": "A Munkalisták képalkotó-előjegyzési áreájában, a sor végi gombokkal, lépésről lépésre. Ki és mikor léptetett, magától rögzül.",
+      "hol": "Munkalisták → Képalkotó-előjegyzés",
       "szerepkorok": [
         "asszisztens"
       ],
       "tema": "elojegyzes",
       "kulcsszavak": [
         "MR",
+        "CT",
+        "csontszcintigráfia",
+        "ODM",
+        "képalkotó",
         "előjegyzés",
         "időpont",
         "időpontot kértünk",
@@ -1162,7 +1175,7 @@ window.FONAL_SUGO = {
         "kire-varunk"
       ],
       "lepesek": [
-        "**Munkalisták** → **MR-előjegyzés**; nézet például **Előjegyzendők**.",
+        "**Munkalisták** → **Képalkotó-előjegyzés**; nézet például **Előjegyzendők**.",
         "Ha kérted az időpontot: **Időpontot kértünk**. Az ügy a radiológiára vár, a **Kire várunk?** részben.",
         "Ha megjött: **Időpont megvan…**; add meg a vizsgálat időpontját, és mentsd.",
         "Ha a szülőt értesítették: **Szülő értesítve…**; add meg, kit és hogyan, és mentsd.",
@@ -1177,9 +1190,9 @@ window.FONAL_SUGO = {
     },
     {
       "id": "szulo-ertesitese",
-      "cim": "Hogyan rögzítem, hogy értesítettem a szülőt az MR előtt?",
-      "roviden": "Az MR-előjegyzés sorában, a Szülő értesítve… gombbal. Az értesítés kapcsolatfelvételként rögzül: ki, mikor és hogyan.",
-      "hol": "Az MR-előjegyzés sora → Szülő értesítve…",
+      "cim": "Hogyan rögzítem, hogy értesítettem a szülőt a képalkotó vizsgálat előtt?",
+      "roviden": "A képalkotó-előjegyzés sorában, a Szülő értesítve… gombbal. Az értesítés kapcsolatfelvételként rögzül: ki, mikor és hogyan.",
+      "hol": "Munkalisták → Képalkotó-előjegyzés → Szülő értesítve…",
       "szerepkorok": [
         "nover",
         "asszisztens"

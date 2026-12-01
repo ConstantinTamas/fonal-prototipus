@@ -1004,8 +1004,10 @@ form[data-form="decide"]{margin-top:1.75rem}
 /* A felirat (Áreák, Saját nézeteim) itt csak a képernyőolvasónak szól: a sor maga a navigáció, saját névvel */
 .wl.is-table .wl-nav > div:first-child h2{position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0}
 .wl.is-table .wl-nav h2{flex:none; margin:0}
+/* A sáv betűje .875rem (mint a táblázatfej), a térköz a régi (ui-expert, 2026-12-01): a hosszabb „Képalkotó-előjegyzés” névvel is egy sorban
+   marad 1366 px-en, a 17 px-es Windows-görgetősávval (1349 px) is, így az első képernyőn öt teljes sor fér el (CT mércéje). A cél magassága marad. */
 .wl.is-table .wl-nav ul{display:flex; flex-wrap:wrap; gap:.25rem; min-width:0; margin:0}
-.wl.is-table .wl-nav a{margin:0; padding:.3125rem .5rem; gap:.375rem; justify-content:flex-start}
+.wl.is-table .wl-nav a{margin:0; padding:.3125rem .5rem; gap:.375rem; justify-content:flex-start; font-size:.875rem}
 .wl.is-table .wl-nav .hint{margin:0}
 .wl-main > .wl-tools:first-child{margin-top:0}
 /* A Teendőim és a Saját ügyeim táblázatban: a figyelt és a kiutalt tételek a lista alá kerülnek */
@@ -1054,4 +1056,70 @@ form[data-form="decide"]{margin-top:1.75rem}
   .pill,.yn-yes,.mono{border:1px solid CanvasText}
   .mono-none{border-style:dashed}
   .gh-btn{border:1px solid transparent}
+}
+
+/* ---------- Oszlopok: „A profil összes áreája” egy oldalon (CT döntése, 2026-12-01; a táblanézet terve és statikus mintája) ----------
+   Egy oszlop egy área, egy kártya egy ügy. A meglévő elemekre épül: lépéscímke (.pill), .count, .late, .tag (Fekvő), .sr-only.
+   Új szín nincs: a kártya fehér, vékony vonallal; a színt a lépéscímke hordozza, a piros csak a késésé. Léptetés, áthúzás és szűrés
+   nincs: a kártya az ügyet nyitja meg. A jelek a prototípus saját ikonjai (késés: figyelmeztető kör; teendők: a kapcsolt lista nyila). */
+
+/* Az oszlopok rácsa. 1366 px-en, Windows-görgetősávval is öt oszlop fér el; ami nem fér, új sorba kerül. Vízszintes görgetés nincs.
+   Egy sorban az oszlopfejek egy magasságban végződnek (subgrid); ahol ez hiányzik, csak az igazítás marad el. */
+.board{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(13.75rem, 100%), 1fr)); grid-auto-rows:auto; column-gap:1rem; row-gap:0; margin-top:.75rem}
+.bcol{display:grid; grid-row:span 2; grid-template-rows:subgrid; row-gap:0; min-width:0; padding-bottom:2.5rem}
+/* Hat vagy több áreánál kisebb az oszlop alsó határa (ui-expert, 2026-12-01): 1366 px-en, görgetősávval is, és 1920 px-en hat oszlop egy sorban */
+.board.is-dense{grid-template-columns:repeat(auto-fill, minmax(min(12.25rem, 100%), 1fr))}
+
+/* Az oszlop feje (h2): az área neve (a munkalistájára visz), alatta hány ügy és hány késik; a címsorlistában is így hallatszik */
+.bcol-head{min-width:0; margin:0; padding:0 0 .625rem; border-bottom:1px solid var(--line); font:400 1.25rem/1.25 var(--serif); letter-spacing:-.005em}
+.bcol-head a{color:var(--ink); text-decoration:none}
+.bcol-head a:hover{text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px}
+.bcol-n{display:block; margin:.25rem 0 0; font-family:var(--sans); font-size:.875rem; line-height:1.4; letter-spacing:0; color:var(--ink-2); font-variant-numeric:tabular-nums}
+.bcol-n .late{font-weight:600}
+.bcol-body{min-width:0}
+
+/* A három rész, a munkalista szavaival és sorrendjében; az üres rész nem jelenik meg */
+.bgrp{display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .375rem; margin:.9375rem 0 .4375rem; font:600 .8125rem/1.3 var(--sans); color:var(--ink-2)}
+.bgrp .count{font-weight:400}
+.bcards{display:grid; gap:.5rem; list-style:none; margin:0; padding:0}
+
+/* A kártya, felülről: mikorra (a késés pirosan), a beteg neve, az ügy címe, a lépés; ha van, a nyitott teendők.
+   Az egész kártya az ügyet nyitja meg; a link a név és a cím, a többit fókuszkor leírásként is felolvassa. */
+.bcard{position:relative; min-width:0; padding:.75rem .875rem .8125rem; background:var(--white); border:1px solid var(--line); border-radius:12px; transition:border-color .15s ease, box-shadow .15s ease}
+.bcard:hover{border-color:var(--line-strong); box-shadow:0 6px 18px rgba(29,31,33,.08)}
+.bcard-when{margin:0 0 .1875rem; font-size:.8125rem; line-height:1.3; color:var(--ink-2); font-variant-numeric:tabular-nums}
+.bcard-when.late{color:var(--late); font-weight:600}
+.bcard-link{display:block; color:var(--ink); text-decoration:none}
+.bcard-link::after{content:""; position:absolute; inset:-1px; border-radius:12px}
+.bcard-link:focus-visible{outline:none}
+.bcard-link:focus-visible::after{outline:3px solid var(--accent); outline-offset:2px}
+.bcard-pt{display:block; font-size:1rem; font-weight:600; line-height:1.35}
+.bcard-pt .tag{margin-left:.375rem}
+.bcard-what{display:block; margin-top:.0625rem; font-size:.9375rem; line-height:1.4}
+.bcard-state{margin:.4375rem 0 0; line-height:1.25rem}
+.bcard .pill{max-width:100%; padding:0 .5rem; font-size:.75rem; line-height:1.25rem; white-space:normal; overflow-wrap:anywhere}
+.bcard .pill .ico{width:.875rem; height:.875rem}
+.bcard-tasks{margin:.375rem 0 0; font-size:.8125rem; color:var(--ink-2)}
+.bcard-tasks .late{font-weight:600}
+.bcard-when .ico,.bcard-tasks .ico,.bcol-n .ico{width:.875rem; height:.875rem; margin-right:.25rem; vertical-align:-.125em}
+
+/* Ha egy részben ötnél több ügy van: átvezetés a munkalista ugyanazon részére */
+.bmore{margin:.625rem 0 0; font-size:.875rem}
+.bmore a{display:inline-block; padding:.125rem 0; line-height:1.25rem; font-weight:600; text-decoration:none}
+.bmore a:hover{text-decoration:underline; text-underline-offset:3px}
+
+/* Oszlopok megjelenésben a lista fölötti sorban nincsenek ott az áreák: azok az oszlopok fejei */
+.wl.is-board .wl-nav > div:first-child{flex:0 1 auto}
+
+@media (max-width: 40rem){
+  .bcol{padding-bottom:2rem}
+}
+/* A háromgombos nézetváltó 320 px-en is egy sorban marad */
+@media (max-width: 30rem){
+  .view-seg button{padding:0 .6875rem}
+}
+@media (prefers-reduced-motion: reduce){ .bcard{transition:none} }
+@media (forced-colors: active){
+  .bcard{border-color:CanvasText}
+  .bcard-link:focus-visible::after{outline-color:Highlight}
 }

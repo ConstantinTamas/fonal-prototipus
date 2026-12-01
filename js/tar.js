@@ -95,7 +95,38 @@ function writeLS(k, v) { try { if (LS) LS.setItem(k, v); else memStore[k] = v; }
 function readSS() { try { return JSON.parse(window.sessionStorage.getItem(SKEY) || 'null'); } catch (e) { return ses; } }
 function writeSS(v) { ses = v; try { window.sessionStorage.setItem(SKEY, JSON.stringify(v)); } catch (e) { /* csak memóriában */ } }
 /* A korábban mentett állapotban az új gyűjtemények még hiányozhatnak */
-function migrate(s) { ['types', 'accounts', 'admins', 'areas', 'variants', 'series', 'members', 'duties', 'rels'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; }); return s; }
+function migrate(s) { ['types', 'accounts', 'admins', 'areas', 'variants', 'series', 'members', 'duties', 'rels'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; }); examRename(s); return s; }
+/* Képalkotó-előjegyzés (CT döntése, 2026-12-01): a böngészőben korábban mentett próbában is az új név és vizsgálatlista álljon. Csak a kiinduló
+   beállítást cseréljük (a régi nevet és a régi listát); amit a profil adminja a felületen átírt, az marad. A félbehagyott beállítóűrlap
+   piszkozatában (a változat és az área szerkesztője, a felület „ui:” kulcsai) ugyanígy: a változatlan régi alapérték az új lesz, különben a mentés
+   visszaírná a régit; amit az admin maga írt be, az marad. */
+const OLD_EXAM = { name: 'MR-előjegyzés', exams: 'MR|csontszcintigráfia|CT|ultrahang' };
+function examRename(s) {
+  const tplArea = BT.tpl.areas().find(a => a.id === 'mr'), tplVar = BT.tpl.variants().find(v => v.id === 'gyr:vizsgalat');
+  const oldList = l => Array.isArray(l) && l.join('|') === OLD_EXAM.exams;
+  s.areas.forEach(a => { if (a.id === tplArea.id && a.profile === tplArea.profile && a.name === OLD_EXAM.name) a.name = tplArea.name; });
+  s.variants.forEach(v => {
+    if (v.id !== tplVar.id) return;
+    if (v.name === OLD_EXAM.name) v.name = tplVar.name;
+    if (oldList(v.exams)) v.exams = tplVar.exams.slice();
+  });
+  /* A szerkesztő a megnyitásakor tölti ki a mezőket (_vinit, _ainit: profil és változat, illetve área); a piszkozat ezeket a jelölőket őrzi */
+  Object.keys(s.drafts || {}).forEach(u => {
+    const d = s.drafts[u] || {};
+    Object.keys(d).forEach(key => {
+      if (key.indexOf('ui:') !== 0) return;
+      let o; try { o = JSON.parse(d[key]); } catch (e) { return; }
+      const f = o && o.f; if (!f || typeof f !== 'object') return;
+      let changed = false;
+      if (f._vinit === tplVar.id) {
+        if (f.vname === OLD_EXAM.name) { f.vname = tplVar.name; changed = true; }
+        if (oldList(f.vexams)) { f.vexams = tplVar.exams.slice(); changed = true; }
+      }
+      if (f._ainit === tplArea.profile + ':' + tplArea.id && f.aname === OLD_EXAM.name) { f.aname = tplArea.name; changed = true; }
+      if (changed) d[key] = JSON.stringify(o);
+    });
+  });
+}
 /* A 2026-11-19-i bővítés óta a profil beállításai is az állapotban vannak (5. változat), este óta a kapcsolatok is egy rekordban (6. változat);
    a korábbi mentés helyett a szabad próba indul */
 function load() {
@@ -422,6 +453,52 @@ function areaList(areaId, opts) {
   });
   return { working: sortWorking(working), waiting: sortWaiting(waiting), unassigned: sortWorking(unassigned) };
 }
+/* Az áreák magyar ábécérendben: az Oszlopok és a munkalista áreasora ugyanezt használja (a táblanézet terve, 4.1) */
+const HU = new Intl.Collator('hu');
+function areasByName(prof) {
+  return (cfg.areaOrder[prof] || []).slice().sort((a, b) => HU.compare(cfg.areas[a].name, cfg.areas[b].name) || (a < b ? -1 : a > b ? 1 : 0));
+}
+/* ---------------- Oszlopok: a profil áreái egy oldalon (CT döntése, 2026-12-01; docs/design/2026-12-01-tablanezet/TERV.md) ----------------
+   Áreánként a nyitott munkájú ügyek, a munkalista három részére bontva és rendezve; a felület ebből rajzol. Egy rajzoláshoz egyszer épül
+   az ügyazonosító szerinti teendő-csoportosítás és a keresőtérkép (beteg, hosszabbítás), így az idő az ügyek és a teendők számával arányos.
+   Kártya: a nyitott, folyamatban lévő és várakozó ügy; a lejárt engedély hosszabbítás nélkül; a kész vagy lezárt ügy nyitott teendővel.
+   A rész a munkalistáéhoz igazodik, hogy a „További N a munkalistán” link a munkalista ugyanazon részére vigyen, ahol a rejtett tételek
+   állnak: a nyitott ügy felelős nélkül „Felelős nélkül”, várakozva „Kire várunk?”, különben „Ezen dolgozz!”; a lejárt engedély ott is
+   „Ezen dolgozz!”; a csak nyitott teendő miatt fent lévő kész vagy lezárt ügyet a munkalista a teendőivel mutatja, ezért „Felelős nélkül”,
+   ha valamelyik teendőjének nincs felelőse, különben „Ezen dolgozz!” (mint a valódi rendszerben). */
+const BOARD_PARTS = ['unassigned', 'working', 'waiting'];
+function boardOrder(a, b) {
+  const day = (x, y) => x === y ? 0 : !x ? 1 : !y ? -1 : x < y ? -1 : 1;
+  return (b.late - a.late) || day(a.date, b.date) || HU.compare(a.name, b.name) || day(a.c.id, b.c.id);
+}
+function board(prof, uid) {
+  uid = uid || me();
+  const t0 = today(), ids = areasByName(prof), cols = new Map(ids.map(a => [a, []]));
+  const tasksOf = new Map(), patient = new Map(), renewed = new Set();
+  st.tasks.forEach(t => { if (t.done) return; const l = tasksOf.get(t.caseId); if (l) l.push(t); else tasksOf.set(t.caseId, [t]); });
+  st.patients.forEach(p => { patient.set(p.id, p); });
+  st.cases.forEach(c => { if (c.prev) renewed.add(c.prev); });
+  const first = arr => arr.filter(Boolean).sort()[0] || null;
+  st.cases.forEach(c => {
+    const col = cols.get(c.areaId); if (!col || caseAccess(c, uid) !== 'write') return;
+    /* A saját profil ügyének minden nyitott teendője látható (taskAccess: a profil tagja) */
+    const ts = tasksOf.get(c.id) || [], k = cat(c), open = !!OPEN[k];
+    const expired = c.type === 'engedely' && !c.closed && c.step === 'erv' && !!c.data.expiresOn && c.data.expiresOn < t0 && !renewed.has(c.id);
+    if (!open && !expired && !ts.length) return;
+    const dt = caseDate(c), caseIsLate = expired || (open && k !== 'V' && !!dt && dt < t0), lateT = ts.filter(t => !!t.due && t.due < t0);
+    const part = open ? (!c.owners.length ? 'unassigned' : k === 'V' ? 'waiting' : 'working') : expired ? 'working' : ts.some(t => !t.owner) ? 'unassigned' : 'working';
+    const late = caseIsLate || lateT.length > 0;
+    /* A rendezés napja: a későknél a legrégebbi késésé; a várakozónál a várakozás kezdete; a csak teendő miatt fent lévőnél a legkorábbi teendőé */
+    const date = late ? first([caseIsLate ? (expired ? c.data.expiresOn : dt) : null].concat(lateT.map(t => t.due)))
+      : part === 'waiting' ? c.waitSince : open ? dt : first(ts.map(t => t.due));
+    const p = c.patientId ? patient.get(c.patientId) || null : null;
+    col.push({ c, p, ts, lateT, late, caseLate: caseIsLate, expired, part, date: date || null, name: p ? p.name || '' : '' });
+  });
+  return ids.map(a => {
+    const items = cols.get(a);
+    return { area: cfg.areas[a], count: items.length, late: items.filter(x => x.late).length, parts: BOARD_PARTS.map(key => ({ key, items: items.filter(x => x.part === key).sort(boardOrder) })) };
+  });
+}
 /* Ügyeleti lista (K8.1–K8.7) és az osztályoknak hagyott tételek (K8.10) */
 function dutyLists(keep) {
   keep = keep || {};
@@ -524,6 +601,29 @@ function metrics(sc, per, type) {
 
 /* ---------------- Keresés és archívum (K10) ---------------- */
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/* A szabad szavas keresés a latinos és a magyaros írásmódot is elnézi (CT döntése, 2026-12-01). A szabálysor szó szerint a valódi rendszeré
+   (betegut/core/search.py, SPELLING_REPLACEMENTS és SPELLING_PATTERNS), ugyanabban a sorrendben: ékezet le, kisbetű (norm); utána egymás után
+   a cserék; végül a c k lesz, ha nem e, i vagy s követi, a z s lesz, ha nem s követi. A keresett szón és a tárolt szövegen ugyanaz fut.
+   Az æ és az œ a többi csere után jön, ezért például a „coæqualis” és a „coaequalis” nem egyezik (mint a rendszerben). A cs és a zs megmarad,
+   betűkettőzést nem von össze. Csak a kereséshez kell: az azonosság (egyedi név, választólista) a norm marad. */
+const SPELL = [['th', 't'], ['ph', 'f'], ['rh', 'r'], ['ch', 'k'], ['ck', 'k'], ['qu', 'kv'], ['x', 'ks'], ['y', 'i'], ['ae', 'e'], ['oe', 'o'], ['æ', 'e'], ['œ', 'o'], ['sz', 's']];
+const SPELL_PATTERNS = [[/c(?![eis])/g, 'k'], [/z(?!s)/g, 's']];
+function spell(s) {
+  let v = norm(s);
+  SPELL.forEach(r => { v = v.split(r[0]).join(r[1]); });
+  SPELL_PATTERNS.forEach(r => { v = v.replace(r[0], r[1]); });
+  return v;
+}
+/* A rövid rövidítés („CK”, „CT”, „pH”, „y”) csak a régi illesztéssel keres: az írásmód szerinti alak csak akkor illeszt, ha legalább három
+   betűje van (a rendszer spelling_needle-je, betegut/core/search.py), különben null */
+const SPELL_MIN_LETTERS = 3;
+function spellNeedle(q) { const sp = spell(q); return (sp.match(/\p{L}/gu) || []).length >= SPELL_MIN_LETTERS ? sp : null; }
+/* A szabad szavas illesztés: a régi találat (norm) megmarad, mellé jön az írásmód szerinti; üres keresésre null */
+function textMatcher(q) {
+  const n = norm(q || ''); if (!n) return null;
+  const sp = spellNeedle(q);
+  return hay => norm(hay).indexOf(n) > -1 || (sp !== null && spell(hay).indexOf(sp) > -1);
+}
 function searchPatients(q, uid) {
   uid = uid || me(); const nq = norm(q.trim()), dq = q.replace(/\D/g, '');
   if (!nq) return [];
@@ -533,11 +633,11 @@ function searchPatients(q, uid) {
 function caseText(c) {
   const d = c.data || {}, parts = [caseTitle(c), c.decision, c.note, (c.labels || []).join(' ')];
   Object.keys(d).forEach(k => { if (typeof d[k] === 'string') parts.push(d[k]); });
-  return norm(parts.join(' '));
+  return parts.join(' ');
 }
 function search(q) {
   const out = [];
-  const nText = norm(q.text || ''), nPat = norm(q.patient || ''), dPat = (q.patient || '').replace(/\D/g, '');
+  const hit = textMatcher(q.text), nPat = norm(q.patient || ''), dPat = (q.patient || '').replace(/\D/g, '');
   const from = q.period ? periodStartRel(q.period) : null;
   st.cases.forEach(c => {
     const acc = caseAccess(c); if (acc === 'none') return;
@@ -551,7 +651,7 @@ function search(q) {
       const p = P(c.patientId); if (!p) return;
       if (!(norm(p.name).indexOf(nPat) > -1 || (dPat.length > 1 && (p.taj || '').indexOf(dPat) > -1) || (p.temp && norm(p.temp).indexOf(nPat) > -1))) return;
     }
-    if (nText) { if (!detail) return; if (caseText(c).indexOf(nText) === -1) return; }
+    if (hit) { if (!detail) return; if (!hit(caseText(c))) return; }
     out.push({ c, acc });
   });
   return out.sort((a, b) => ((b.c.closed ? b.c.closed.at : lastChange(b.c)) > (a.c.closed ? a.c.closed.at : lastChange(a.c)) ? 1 : -1));
@@ -577,14 +677,14 @@ function dutyVisible(y, uid) {
   return isMember(uid, y.profileId) || !!u.duty;
 }
 function searchDuty(q) {
-  const nText = norm(q.text || ''), nPat = norm(q.patient || ''), dPat = (q.patient || '').replace(/\D/g, '');
+  const hit = textMatcher(q.text), nPat = norm(q.patient || ''), dPat = (q.patient || '').replace(/\D/g, '');
   const from = q.period ? periodStartRel(q.period) : null;
   return st.duty.filter(y => {
     if (!dutyVisible(y)) return false;
     if (q.state === 'open' && y.closed) return false;
     if (q.state === 'closed' && !y.closed) return false;
     if (from && (y.closed ? y.closed.at : y.at).slice(0, 10) < from) return false;
-    if (nText && norm(y.text + ' ' + (y.note || '')).indexOf(nText) === -1) return false;
+    if (hit && !hit(y.text + ' ' + (y.note || ''))) return false;
     if (nPat) { const p = P(y.patientId); if (!p || !(norm(p.name).indexOf(nPat) > -1 || (dPat.length > 1 && (p.taj || '').indexOf(dPat) > -1) || (p.temp && norm(p.temp).indexOf(nPat) > -1))) return false; }
     return true;
   }).sort((a, b) => ((b.closed ? b.closed.at : b.at) > (a.closed ? a.closed.at : a.at) ? 1 : -1));
@@ -1346,9 +1446,10 @@ BT.tar = {
   U, uname, P, Cs, Tk, Dy, typeOf, stepDef, stepLabel, cat, catWord, isOpen, caseTitle, commonType, patientName, patientId, patientLabel, fmtTaj,
   caresOf, careIn, openAdmission, profileName, areaName, isMember, isDoctor, isNurse, caseAccess, taskAccess, patientAccess, canMerge, canAudit, isProfileOwner,
   relDay, relDue, relAt, waitLen, lateBy, dutyLate, caseDate, caseLate, permitExpired, renewalOf, taskOpen, taskLate,
-  absenceOf, deputiedBy, myLists, fromDutyFor, areaList, dutyLists, patientDuty, inpatients, lastChange,
+  absenceOf, deputiedBy, myLists, fromDutyFor, areaList, areasByName, board, dutyLists, patientDuty, inpatients, lastChange,
   leaderScope, summary, closedByReason, metrics, periodNames, searchPatients, search, usedLabels, searchDuty, dutyVisible, mergeConflicts, mergeBlocked, meetingsAhead,
-  checkTaj, wardProfiles, nextMeeting, meetingDeadline, missingFields, remindersFor, ops, undo, draftOf, norm,
+  checkTaj, wardProfiles, nextMeeting, meetingDeadline, missingFields, remindersFor, ops, undo, draftOf, norm, spell, textMatcher,
+  spellNeedle, spellRules: () => ({ replacements: SPELL.map(r => r.slice()), patterns: SPELL_PATTERNS.map(r => [r[0].source, r[1]]), minLetters: SPELL_MIN_LETTERS }),
   isMainAdmin, isActive, adminSource, isAdminOf, adminProfiles, canGrant, headOf, toMainAdmin, requestsFor, account, pendingFor, checkMail, seesSummary,
   flowOf, isMeet, variant, remindOf, seriesName, membersOf, memberLoad, stepBase, variantOnArea, plusUsed,
   relWord, relBetween, originOf, linkedOf, openTasksOf, areaFor, spawnTypes, titleFromTask, spawnClosesTask: SPAWN_CLOSES_TASK, leavingOwners
