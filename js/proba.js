@@ -203,7 +203,7 @@ function acc(uid) {
   return u.leader && !u.profile ? capf(u.leader.role) : (u.leader ? capf(u.leader.role) + '; ' + T.profileName(u.profile) + ' · ' + u.role : (T.profileName(u.profile) + ' · ' + u.role));
 }
 function stateLine() {
-  const st = T.state(), w = st.world === 'base' ? 'Szabad próba (a D napja)' : st.world === 'E' ? 'Előkészítés (E)' : st.world.replace('c', ' (1c változat)') + ' forgatókönyv';
+  const st = T.state(), w = st.world === 'naptar' ? 'Havi naptár (a mai naphoz igazítva)' : st.world === 'base' ? 'Szabad próba (a D napja)' : st.world === 'E' ? 'Előkészítés (E)' : st.world.replace('c', ' (1c változat)') + ' forgatókönyv';
   return `Most: <strong>${esc(w)}</strong> · ${esc(D.full(st.clock.slice(0, 10)))}, ${esc(D.hm(st.clock))}`;
 }
 /* A regisztrált fiókok állapota a belépőlapon (K9.13): ugyanúgy be lehet lépni velük, mint a többi próbafiókkal */

@@ -23,7 +23,17 @@ const D = BT.d = {
   },
   at(iso, hm) { return iso.slice(0, 10) + 'T' + (hm || '08:00'); },
   dow(iso) { return D.parse(iso).getDay(); },
-  isWorkday(iso) { const w = D.dow(iso); return w !== 0 && w !== 6; },
+  easter(year) {
+    const a=year%19, b=Math.floor(year/100), c=year%100, d=Math.floor(b/4), e=b%4;
+    const f=Math.floor((b+8)/25), g=Math.floor((b-f+1)/3), h=(19*a+b-d-g+15)%30;
+    const i=Math.floor(c/4), k=c%4, l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451), n=h+l-7*m+114;
+    return year + '-' + pad(Math.floor(n/31)) + '-' + pad(n%31+1);
+  },
+  isWorkday(iso) {
+    const w = D.dow(iso), md = iso.slice(5,10), easter = D.easter(+iso.slice(0,4));
+    return w !== 0 && w !== 6 && !['01-01','03-15','05-01','08-20','10-23','11-01','12-25','12-26'].includes(md)
+      && ![-2,1,50].some(n => D.add(easter,n) === iso.slice(0,10));
+  },
   prevWorkday(iso) { let x = D.add(iso, -1); while (!D.isWorkday(x)) x = D.add(x, -1); return x; },
   addWorkdays(iso, n) { let x = iso; while (n > 0) { x = D.add(x, 1); if (D.isWorkday(x)) n--; } return x; },
   nextDow(iso, w, inclusive) { let x = inclusive ? iso : D.add(iso, 1); while (D.dow(x) !== w) x = D.add(x, 1); return x; },
@@ -514,5 +524,27 @@ scen.E = () => {
   return w;
 };
 
-BT.worlds = { base: () => base(), scen };
+/* Külön naptárpróba: a meglévő, rögzített forgatókönyvek változatlanok. A napok a budapesti mai naphoz igazodnak. */
+function calendarWorld(day) {
+  day = day || new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Budapest', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+  const w = base('naptar'), delta = D.diff(day, '2026-11-17');
+  const shift = o => {
+    if (typeof o === 'string' && /^\d{4}-\d{2}-\d{2}(T|$)/.test(o)) return D.add(o, delta) + o.slice(10);
+    if (Array.isArray(o)) return o.map(shift);
+    if (o && typeof o === 'object') { Object.keys(o).forEach(k => { o[k] = shift(o[k]); }); }
+    return o;
+  };
+  shift(w);
+  const c = id => w.cases.find(x => x.id === id);
+  c('k1').data.expiresOn = day; c('k1').watchers = ['demo'];
+  c('k17').data.appointment = day; c('k17').data.appointmentTime = '10:30';
+  c('k18').meeting = D.add(day, -2);
+  c('k5').due = D.add(day, -1);
+  for (let i = 0; i < 4; i++) task(w, {id:'tnaptar' + i, c:'k5', text:'Kitalált naptárteendő ' + (i + 1), owner:'demo', due:day});
+  w.absences.push({id:'anaptar', user:'vazlat', deputy:'demo', from:D.add(day, -2), to:D.add(day, 5)});
+  w.series.forEach(s => { s.time = s.id === 'd2t' ? '08:30' : '14:00'; });
+  return w;
+}
+scen.naptar = calendarWorld;
+BT.worlds = { base: () => base(), scen, calendar: calendarWorld };
 })();

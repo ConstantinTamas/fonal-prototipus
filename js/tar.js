@@ -42,7 +42,8 @@ function menuSub(p, t, v) {
 }
 function applyMember(m) {
   const u = cfg.users[m.id]; if (!u) return;
-  if (m.removed) { u.removed = m.removed; delete u.profile; delete u.role; u.doctor = false; u.head = false; return; }
+  if (m.removed) { u.removed = m.removed; delete u.profile; delete u.profiles; delete u.role; u.doctor = false; u.head = false; return; }
+  if (m.profiles) u.profiles = m.profiles.slice();
   if (m.role) { u.role = m.role; u.doctor = cfg.doctorRoles.indexOf(m.role) > -1; u.head = m.role === 'osztályvezető'; }
 }
 function applyState() {
@@ -197,7 +198,7 @@ function me() { const s = session(); return s ? s.user : null; }
 function mode() { const s = session(); return s ? s.mode : null; }
 function modesOf(uid) {
   const u = U(uid), m = [];
-  if (u.profile) m.push('work');
+  if (u.profile || u.duty || (u.profiles && u.profiles.length)) m.push('work');
   if (u.leader) m.push('leader');
   return m;
 }
@@ -222,7 +223,8 @@ function pref(uid, patch) { st.prefs[uid] = Object.assign({}, st.prefs[uid] || {
 function rememberView(route) { const u = me(); if (!u) return; const lb = Object.assign({}, (st.prefs[u] || {}).lastBy || {}); lb[mode()] = route; pref(u, { lastBy: lb, mode: mode() }); }
 
 /* ---------------- Jogosultság (K9, részletes terv 5.1) ---------------- */
-const isMember = (uid, profileId) => !!uid && U(uid).profile === profileId;
+const profilesOf = uid => { const u = U(uid); return Array.from(new Set([u.profile].concat(u.profiles || []).filter(p => !!cfg.profiles[p]))); };
+const isMember = (uid, profileId) => !!uid && profilesOf(uid).includes(profileId);
 const isDoctor = uid => !!U(uid).doctor;
 /* A főnővér úgy dolgozik, mint a nővér (K9.5, K9.8) */
 const isNurse = uid => U(uid).role === 'nővér' || U(uid).role === 'főnővér';
@@ -261,7 +263,7 @@ const isProfileOwner = uid => adminProfiles(uid || me()).length > 0;
    Adminjogot csak a profil osztályvezetője ad. A fő admin az osztályvezetői és a vezetői regisztrációt bírálja el.
    Jóváhagyásig a regisztrált fiók belép, de semmilyen betegadatot nem lát: profil és szerepkör nélkül minden jogosultsági kérdésre „nincs” a válasz. */
 const isMainAdmin = uid => !!U(uid || me()).mainAdmin;
-function isActive(uid) { const u = U(uid || me()); return !!(u.profile || u.leader || u.mainAdmin); }
+function isActive(uid) { const u = U(uid || me()); return !!(profilesOf(uid || me()).length || u.duty || u.leader || u.mainAdmin); }
 function adminSource(uid, profileId) {
   const u = U(uid);
   if (u.head && u.profile === profileId) return { kind: 'head' };
@@ -334,14 +336,28 @@ function caseDate(c) {
   const d = c.data || {};
   if (c.type === 'engedely' && c.step === 'erv' && d.expiresOn) return d.expiresOn;
   if (c.due) return c.due;
-  if (c.type === 'vizsgalat') return d.appointment || d.to || null;
+  if (c.type === 'engedely') return d.expiresOn || null;
+  if (c.type === 'vizsgalat') return d.appointment ? d.appointment.slice(0, 10) : d.to || null;
   if (c.type === 'labor') return d.expectedOn || null;
-  if (c.meeting && ['bej', 'nap', 'atg'].indexOf(c.step) > -1) return c.meeting;
+  if (c.meeting && isMeet(c.type) && cat(c) === 'Ny') return c.meeting;
   if (c.type === 'atadas') return d.plannedOn || null;
   return null;
 }
+/* A dátumnév az Oszlopok és a Havi naptár közös felirata. */
+function dateName(c) {
+  const d = c.data || {};
+  if (c.type === 'engedely' && cat(c) === 'K' && d.expiresOn) return 'Lejárat';
+  if (c.due) return 'Határidő';
+  if (c.type === 'engedely') return 'Lejárat';
+  if (c.type === 'vizsgalat') return d.appointment ? 'Időpont' : 'Időablak vége';
+  if (c.type === 'labor') return 'Várható eredmény';
+  if (isMeet(c.type)) return 'Megbeszélés';
+  if (c.type === 'atadas') return 'Tervezett átadás';
+  return 'Határidő';
+}
 function permitExpired(c) { return c.type === 'engedely' && !c.closed && c.step === 'erv' && c.data.expiresOn && c.data.expiresOn < today() && !renewalOf(c.id); }
-function renewalOf(id) { return st.cases.find(x => x.prev === id) || null; }
+function effectiveRenewal(c) { return !!c.prev && !(c.closed && ['lemondva', 'elutasítva', 'okafogyott', 'tévesen rögzítve'].includes(c.closed.reason)); }
+function renewalOf(id) { return st.cases.find(x => x.prev === id && effectiveRenewal(x)) || null; }
 function caseLate(c) {
   if (permitExpired(c)) return true;
   if (!isOpen(c) || cat(c) === 'V') return false;
@@ -431,7 +447,7 @@ function areaList(areaId, opts) {
   opts = opts || {}; const keep = opts.keep || {}, excl = opts.exclude || {};
   const working = [], waiting = [], unassigned = [];
   st.cases.forEach(c => {
-    if (c.areaId !== areaId || caseAccess(c) !== 'write') return;
+    if (c.areaId !== areaId || caseAccess(c) !== 'write' || (opts.own && !isOpen(c))) return;
     const key = 'case:' + c.id;
     if (excl[key]) return;
     if (!(isOpen(c) || permitExpired(c) || keep[key])) return;
@@ -477,7 +493,7 @@ function board(prof, uid) {
   const tasksOf = new Map(), patient = new Map(), renewed = new Set();
   st.tasks.forEach(t => { if (t.done) return; const l = tasksOf.get(t.caseId); if (l) l.push(t); else tasksOf.set(t.caseId, [t]); });
   st.patients.forEach(p => { patient.set(p.id, p); });
-  st.cases.forEach(c => { if (c.prev) renewed.add(c.prev); });
+  st.cases.forEach(c => { if (effectiveRenewal(c)) renewed.add(c.prev); });
   const first = arr => arr.filter(Boolean).sort()[0] || null;
   st.cases.forEach(c => {
     const col = cols.get(c.areaId); if (!col || caseAccess(c, uid) !== 'write') return;
@@ -1444,8 +1460,8 @@ BT.tar = {
   init: load, on: f => subs.push(f), state: () => st, persist, now, today, setClock, reset,
   session, me, mode, modesOf, login, logout, setMode, startRoute, rememberView, pref,
   U, uname, P, Cs, Tk, Dy, typeOf, stepDef, stepLabel, cat, catWord, isOpen, caseTitle, commonType, patientName, patientId, patientLabel, fmtTaj,
-  caresOf, careIn, openAdmission, profileName, areaName, isMember, isDoctor, isNurse, caseAccess, taskAccess, patientAccess, canMerge, canAudit, isProfileOwner,
-  relDay, relDue, relAt, waitLen, lateBy, dutyLate, caseDate, caseLate, permitExpired, renewalOf, taskOpen, taskLate,
+  caresOf, careIn, openAdmission, profileName, areaName, profilesOf, isMember, isDoctor, isNurse, caseAccess, taskAccess, patientAccess, canMerge, canAudit, isProfileOwner,
+  relDay, relDue, relAt, waitLen, lateBy, dutyLate, caseDate, dateName, caseLate, permitExpired, renewalOf, taskOpen, taskLate,
   absenceOf, deputiedBy, myLists, fromDutyFor, areaList, areasByName, board, dutyLists, patientDuty, inpatients, lastChange,
   leaderScope, summary, closedByReason, metrics, periodNames, searchPatients, search, usedLabels, searchDuty, dutyVisible, mergeConflicts, mergeBlocked, meetingsAhead,
   checkTaj, wardProfiles, nextMeeting, meetingDeadline, missingFields, remindersFor, ops, undo, draftOf, norm, spell, textMatcher,

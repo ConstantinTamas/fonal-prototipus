@@ -133,7 +133,8 @@ window.FONAL_SUGO = {
         "figyelt-ugyeim",
         "az-ugyelet-hagyta",
         "kiutalva-az-ugyeletnek",
-        "emlekeztetok"
+        "emlekeztetok",
+        "havi-naptar"
       ],
       "lepesek": [
         "**Emlékeztetők**: például hogy egy engedély 8 hét múlva lejár.",
@@ -144,7 +145,7 @@ window.FONAL_SUGO = {
         "Nővérként és asszisztensként alatta az áreáid munkalistája: **Felelős nélkül**, **Ezen dolgozz!**, **Kire várunk?**"
       ],
       "pontok": [
-        "A cím alatt a nap, és hogy hány tétel késik. Jobbra az **Új ügy** és a **Távollét és helyettes** gomb.",
+        "A cím alatt a nap, és hogy hány tétel késik. Jobbra az **Új ügy**, a **Távollét és helyettes** és a **Havi naptár** gomb.",
         "A **Táblázat** és a **Sorok** gombbal váltasz a két nézet között; a választásod listánként megmarad.",
         "Ügyeletesként az **Ügyeleti lista**, vezetőként az **Összesítő** nyílik; ha két szereped van, ott indulsz, ahol legutóbb dolgoztál."
       ],
@@ -898,7 +899,8 @@ window.FONAL_SUGO = {
       "kapcsolodo": [
         "felelos-nelkul",
         "mr-elojegyzes",
-        "archivum"
+        "archivum",
+        "havi-naptar"
       ],
       "lepesek": [
         "Kattints a fejlécben a **Munkalisták** pontra.",
@@ -912,6 +914,49 @@ window.FONAL_SUGO = {
         "**A profil összes áreája**: minden área egy listában. Orvosként **A klinika: amit láthatsz** listában más profilok bent fekvő betegeinek nyitott ügyeit is olvashatod.",
         "Ha szűrés van beállítva, a gombon a szűrők száma áll, mellette szóban is, mire szűrsz.",
         "**Oszlopok**: **A profil összes áreája** listán a **Táblázat** és a **Sorok** mellett az **Oszlopok** gombot is választhatod. Minden área egy oszlop, egy oldalon; a kártyán a beteg neve, az ügy, a lépés és a határidő áll, a késés piros. Kattintásra megnyílik az ügy; léptetni ott vagy a listán tudsz."
+      ]
+    },
+    {
+      "id": "havi-naptar",
+      "cim": "Hol látom egy hónap határidőit? (Havi naptár)",
+      "roviden": "A Havi naptár egy hónapot mutat egy oldalon: a nyitott ügyek és teendők határidejét, a vizsgálatok időpontját és a megbeszéléseket. Ami határidő nélkül áll, az nincs benne, azt a listákon látod.",
+      "hol": "Saját ügyeim, illetve Teendőim → Havi naptár; Munkalisták → A profil összes áreája → Havi naptár",
+      "szerepkorok": [
+        "orvos",
+        "nover",
+        "asszisztens"
+      ],
+      "tema": "kezdokepernyo",
+      "kulcsszavak": [
+        "naptár",
+        "havi",
+        "hónap",
+        "határidők",
+        "határidő",
+        "havi nézet",
+        "naptárnézet",
+        "időpontok",
+        "lejárat",
+        "egy hónap"
+      ],
+      "kapcsolodo": [
+        "kezdokepernyo",
+        "munkalistak",
+        "szinek-jelek"
+      ],
+      "lepesek": [
+        "Kattints a **Havi naptár** gombra. A kezdőképernyőn a saját tételeiddel nyílik, **A profil összes áreája** listán az osztályéval.",
+        "Fent választasz: **Saját és figyelt** (ugyanaz, mint a kezdőképernyődön) vagy **Az osztály** (a profil minden nyitott tétele).",
+        "A hónapot a cím melletti gombokkal lapozod; a **Ma** a mostani hónapra visz.",
+        "Kattints egy sorra: megnyílik az ügy, a teendő vagy a megbeszélés napirendje."
+      ],
+      "pontok": [
+        "Egy sor egy tétel: a lépés jele, a beteg neve és az ügy, a vizsgálatnál és a megbeszélésnél az óra is. A késés piros, figyelmeztető jellel és a „késik” szóval.",
+        "Ha egy napon háromnál több tétel van, kettő látszik, alatta a **További** és a többi száma. Erre kattintva a nap minden tétele kinyílik; a **Bezárás** becsukja.",
+        "A **Korábbról késik** sor megmondja, hány tétel késik a hónap előttről. A linkje a listára visz, ahol ezek elöl állnak.",
+        "A megbeszélés egy sor: az óra, a neve és hány eset van rajta. Az eset külön sort csak akkor kap, ha saját határideje van. Az elmúlt alkalom csak nyitott esettel látszik; a mai és a jövőbeli eset nélkül is.",
+        "Telefonon és nagyításnál a naptár napok szerinti lista, a tételes napokkal és a mai nappal.",
+        "Csak a nyitott tételek látszanak, és a kész engedély lejárata. A lezárt ügy, a kész teendő és az ügyeleti tétel nincs benne."
       ]
     },
     {
