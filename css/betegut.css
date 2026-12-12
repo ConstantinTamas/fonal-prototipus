@@ -1233,3 +1233,25 @@ main.page:has(> .cal-head){padding-top:1.25rem}
   .cal-day.is-expanded > .cal-in{border-color:CanvasText}
   .cal-a:focus-visible::after{outline-color:Highlight}
 }
+
+
+/* ---------- Csoportok becsukása / kinyitása (2026-12-12) ----------
+   Egy gomb a Táblázat · Sorok mellett: a lap minden látható csoportját egyszerre összecsukja, vagy ha mind csukva van, mindet kinyitja.
+   A felirat a lap állapotát követi, JavaScript nélkül: ha van nyitott, látható csoport, „Csoportok becsukása”, különben „Csoportok
+   kinyitása”. Ha a lapon nincs látható csoport, a gomb nem látszik. Keret nélküli, mint a csoportfej gombja (.gh-btn); a szín a link
+   színe. Új szín nincs. */
+.gh-all{display:inline-flex; align-items:center; gap:.375rem; min-height:2.25rem; padding:0 .625rem; margin:0 -.25rem; border:0; border-radius:10px; background:none; color:var(--accent); font:inherit; font-size:.9375rem; font-weight:600; white-space:nowrap; cursor:pointer}
+.gh-all:hover{background:#F0EEEA}
+.gh-all .ico{width:1rem; height:1rem; flex:none}
+.gh-all-close,.gh-all-open{display:inline-flex; align-items:center; gap:.375rem}
+.gh-all-open{display:none}
+main:not(:has(tbody[data-table-group]:not([hidden]):not(.is-collapsed))) .gh-all-close{display:none}
+main:not(:has(tbody[data-table-group]:not([hidden]):not(.is-collapsed))) .gh-all-open{display:inline-flex}
+main:not(:has(tbody[data-table-group]:not([hidden]))) .gh-all{display:none}
+@media (forced-colors: active){.gh-all{border:1px solid transparent}}
+
+.page-head:has(.view-seg) > div:first-child{flex:1 1 15rem; min-width:0}
+.page-head .lede,.page-head .note-line{text-wrap:pretty}
+.head-actions .gh-all{align-self:center}
+.field-hint{text-wrap:pretty}
+.what-title + .marks{margin-left:.375rem}

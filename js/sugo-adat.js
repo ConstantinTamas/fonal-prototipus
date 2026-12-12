@@ -894,7 +894,13 @@ window.FONAL_SUGO = {
         "táblanézet",
         "kártyák",
         "egy oldalon",
-        "áttekintés"
+        "áttekintés",
+        "becsuk",
+        "összecsuk",
+        "kinyit",
+        "csoport",
+        "csoportok",
+        "mind"
       ],
       "kapcsolodo": [
         "felelos-nelkul",
@@ -913,7 +919,8 @@ window.FONAL_SUGO = {
         "A munkalista alapból táblázatban nyílik. A **Táblázat** és a **Sorok** gombbal váltasz; a választásod listánként megmarad.",
         "**A profil összes áreája**: minden área egy listában. Orvosként **A klinika: amit láthatsz** listában más profilok bent fekvő betegeinek nyitott ügyeit is olvashatod.",
         "Ha szűrés van beállítva, a gombon a szűrők száma áll, mellette szóban is, mire szűrsz.",
-        "**Oszlopok**: **A profil összes áreája** listán a **Táblázat** és a **Sorok** mellett az **Oszlopok** gombot is választhatod. Minden área egy oszlop, egy oldalon; a kártyán a beteg neve, az ügy, a lépés és a határidő áll, a késés piros. Kattintásra megnyílik az ügy; léptetni ott vagy a listán tudsz."
+        "**Oszlopok**: **A profil összes áreája** listán a **Táblázat** és a **Sorok** mellett az **Oszlopok** gombot is választhatod. Minden área egy oszlop, egy oldalon; a kártyán a beteg neve, az ügy, a lépés és a határidő áll, a késés piros. Kattintásra megnyílik az ügy; léptetni ott vagy a listán tudsz.",
+        "Táblázatban a **Táblázat** és a **Sorok** mellett a **Csoportok becsukása** gomb a lap minden csoportját egyszerre becsukja; ha mind csukva van, a felirata **Csoportok kinyitása**, és mindet kinyitja. Egy csoportot a fejlécére kattintva nyitsz vagy csukasz; a választás megmarad."
       ]
     },
     {
@@ -994,6 +1001,7 @@ window.FONAL_SUGO = {
       ],
       "pontok": [
         "Bármilyen szóra kereshetsz, például egy diagnózisra; a legtöbb szónál mindegy, hogy latinosan vagy magyarosan írod.",
+        "A listában szereplő rövidítésekre (például CNO, JIA, SLE) a teljes név ragozott alakját is megtalálod, a teljes névre az önálló rövidítést is; a begépelt alak továbbra is szórészre keres (például JIA-ra a pJIA is megjön).",
         "Az ügyeleti tételeket is megtalálod: **Ügytípus** → **Ügyeleti tétel (mindkét irány)**.",
         "Címkét az ügy oldalán, a **Címkék** résznél adsz hozzá. A címkekészlet közös, és a címke a lezárt ügyön is megmarad, így az eset később a beteg neve nélkül is visszakereshető.",
         "Csak azt látod, amit a szerepköröd enged: más profil ügyéből csak a fejlécet."
@@ -1212,7 +1220,10 @@ window.FONAL_SUGO = {
         "új előjegyzés",
         "altatás",
         "vizsgálat",
-        "elkészült"
+        "elkészült",
+        "altatóorvos",
+        "aneszteziológus",
+        "egyeztetés"
       ],
       "kapcsolodo": [
         "szulo-ertesitese",
@@ -1230,7 +1241,8 @@ window.FONAL_SUGO = {
         "Lemondás: **Más lépés** → **lemondandó**, majd ha lemondtátok, **Lemondva**.",
         "Új időpont kell? A lemondott ügy oldalán az **Új előjegyzés ebből** gombbal indítod; ugyanezen a munkalistán folytatódik.",
         "Ha az időablak vége előtt 2 héttel még nincs időpont, emlékeztető szól.",
-        "Az **Altatás** oszlopban a lila „igen” címke mutatja az altatásos ügyeket."
+        "Az **Altatás** oszlopban a lila „igen” címke mutatja az altatásos ügyeket.",
+        "Ha az **Altatás** igen, a Fonal az ügy felelősének „Egyeztetés az altatóorvossal” teendőt ad, az időablak elejére (ha az nincs megadva, egy hétre). A listán „adta: a Fonal” áll mellette. Egy ügyön egyszer jön létre; ha később nemre állítod, megmarad, és a **Kész** gombbal zárod le."
       ]
     },
     {

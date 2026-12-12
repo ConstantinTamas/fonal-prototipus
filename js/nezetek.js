@@ -313,7 +313,7 @@ function whatSub(it) {
     if (t.note) parts.push('„' + esc(t.note) + '”');
     if (c && !hdr && !T.isMember(T.me(), c.profileId)) parts.push(esc(T.profileName(c.profileId)));
     if (t.owner && t.owner !== T.me() && !it.deputyOf) parts.push('felelős: ' + nw(userName(t.owner)));
-    if (t.created && t.created.by !== T.me() && t.created.by !== t.owner) parts.push('adta: ' + nw(userName(t.created.by)));
+    if (t.created && t.created.by !== T.me() && t.created.by !== t.owner) parts.push('adta: ' + nw(t.created.auto ? 'a Fonal' : userName(t.created.by)));
     if (!t.owner) parts.push('<strong>felelős nélkül</strong>');
     /* A jelölés a teendőn; a visszavonás 10 másodpercében a visszavonás sora mondja ki, ezért ott nem ismétlődik */
     const sp = t.spawned && !ui.undo[it.key] ? T.Cs(t.spawned) : null;
@@ -387,6 +387,7 @@ function listView(key) {
   /* Az ügyeleti lista és a napirend alapból soros (a tétel megnyitás nélkül mindent mutat, K8.3; a napirend sorában az előszűrés); bárki átválthat */
   return key === 'ugyelet' || key.indexOf('nap:') === 0 ? 'sorok' : 'tabla';
 }
+function collapseAllBtn() { return `<button type="button" class="gh-all" data-act="lv-all" data-k="lv-all"><span class="gh-all-close"><svg class="ico" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m17 11-5-5-5 5"/><path d="m17 18-5-5-5 5"/></svg>Csoportok becsukása</span><span class="gh-all-open"><svg class="ico" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/></svg>Csoportok kinyitása</span></button>`; }
 function viewSwitch(key) {
   const v = listView(key), opts = [['tabla', 'Táblázat'], ['sorok', 'Sorok']].concat(key === BOARD_KEY ? [['oszlopok', 'Oszlopok']] : []);
   return `<div class="seg view-seg" role="group" aria-label="Megjelenés">${opts.map(x => `<button type="button" aria-pressed="${v === x[0]}" data-act="lv" data-lv="${x[0]}" data-key="${esc(key)}" data-k="lv-${x[0]}">${x[1]}</button>`).join('')}</div>`;
@@ -434,7 +435,7 @@ function tableSub(it, cat) {
     const t = it.t, hdr = c && T.caseAccess(c) === 'header';
     if (t.note) parts.push('„' + esc(t.note) + '”');
     if (c && !hdr && !T.isMember(T.me(), c.profileId)) parts.push(esc(T.profileName(c.profileId)));
-    if (t.created && t.created.by !== T.me() && t.created.by !== t.owner) parts.push('adta: ' + nw(userName(t.created.by)));
+    if (t.created && t.created.by !== T.me() && t.created.by !== t.owner) parts.push('adta: ' + nw(t.created.auto ? 'a Fonal' : userName(t.created.by)));
     const sp = t.spawned && !ui.undo[it.key] ? T.Cs(t.spawned) : null;
     if (sp && detailAcc(T.caseAccess(sp))) parts.push((t.done ? 'kapcsolt ügy lett belőle: ' : 'kapcsolt ügy indult belőle: ') + `<a href="#/ugy/${sp.id}">${esc(T.caseTitle(sp))}</a>`);
     return parts.join(' · ');
@@ -489,7 +490,7 @@ function tableBlock(id, title, items, opts) {
   const thead = `<thead><tr>${th('c-mark', sr('Lépés'))}${th('c-pt', 'Beteg')}${th('c-taj', 'TAJ')}${th('c-what', what)}${yn.map(x => th('c-yn', esc(x.label))).join('')}${th('c-due', waiting ? 'Várakozik' : 'Határidő')}${th('c-who', 'Felelős')}${th('c-act', sr('Művelet'))}</tr></thead>`;
   const pre = ui.r.name + ':' + (ui.r.args[0] || '') + ':' + id + ':';
   const body = tableGroups(items, G).map(g => { const gid = pre + g.gid;
-    return `<tbody${ui.coll[gid] ? ' class="is-collapsed"' : ''}>${groupHead(g, cols, gid)}${g.items.map(it => tableRow(it, { yn, cat: G.kind !== 'step', cols, noPrompt: opts.noPrompt })).join('')}</tbody>`; }).join('');
+    return `<tbody data-table-group${ui.coll[gid] ? ' class="is-collapsed"' : ''}>${groupHead(g, cols, gid)}${g.items.map(it => tableRow(it, { yn, cat: G.kind !== 'step', cols, noPrompt: opts.noPrompt })).join('')}</tbody>`; }).join('');
   return `<section class="group" aria-labelledby="${id}">${head}${opts.note ? `<p class="group-note">${opts.note}</p>` : ''}<table class="wt${yn.length ? ' has-yn' : ''}" aria-labelledby="${id}">${thead}${body}</table></section>`;
 }
 
@@ -737,7 +738,7 @@ function vSajat() {
   const deps = L.deps.length ? `<p class="note-line">${ico('inbox')} Helyettesítesz: ${L.deps.map(d => esc(userName(d))).join(', ')} nyitott tételei is itt állnak.</p>` : '';
   let h = `<div class="page-head"><div><h1 tabindex="-1" data-k="h1">${esc(ui.title)}</h1><p class="lede">${lede(L)}</p>${pendingLine()}
     ${abs ? `<p class="note-line">Távollét: ${esc(fmtDate(abs.from))} – ${esc(fmtDate(abs.to))} · helyettes: ${esc(userName(abs.deputy))} · <button class="link-btn lg" type="button" data-act="absence-clear">Törlés</button></p>` : ''}${deps}</div>
-    <div class="head-actions">${viewSwitch('sajat')}${newCaseMenu(null)}${u.profile && !abs ? `<button class="btn btn-quiet" type="button" data-act="panel" data-panel="absence" data-k="absence">Távollét és helyettes</button>` : ''}<a class="btn btn-quiet" href="#/naptar">Havi naptár</a></div></div>`;
+    <div class="head-actions">${viewSwitch('sajat')}${listView('sajat') === 'tabla' ? collapseAllBtn() : ''}${newCaseMenu(null)}${u.profile && !abs ? `<button class="btn btn-quiet" type="button" data-act="panel" data-panel="absence" data-k="absence">Távollét és helyettes</button>` : ''}<a class="btn btn-quiet" href="#/naptar">Havi naptár</a></div></div>`;
   h += panelHtml();
   h += T.remindersFor(uid).map(reminderHtml).join('');
   if (L.fromDuty.length) h += `<section class="group from-duty" aria-labelledby="h-ugyelettol"><div class="group-head"><h2 class="group-title" id="h-ugyelettol">${ico('inbox')} Az ügyelet hagyta <span class="count">${L.fromDuty.length}</span></h2><span class="sort">az osztálynak; aki átveszi, a neve rögzül</span></div>
@@ -819,7 +820,8 @@ const inText = (name, extra) => `<input class="text-input" type="text" id="f-${n
 const inDate = name => `<input class="text-input date" type="date" id="f-${name}" data-f="${name}" data-k="f-${name}">`;
 const inArea = name => `<textarea class="textarea" id="f-${name}" data-f="${name}" data-k="f-${name}"></textarea>`;
 function inSelect(name, opts, blank) { return `<select class="select" id="f-${name}" data-f="${name}" data-k="f-${name}">${blank ? `<option value="">${esc(blank)}</option>` : ''}${opts.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select>`; }
-function chipsF(name, legend, opts, opt) { return `<fieldset class="field"><legend>${esc(legend)}${opt ? ' <span class="opt" style="font-weight:400">(nem kötelező)</span>' : ''}</legend><div class="chips">${opts.map(o => `<label class="chip"><input type="radio" name="c-${name}" value="${esc(o[0])}" data-f="${name}"><span>${esc(o[1])}</span></label>`).join('')}</div></fieldset>`; }
+const ANESTHESIA_HINT = 'Ha igen, az ügy felelőse „Egyeztetés az altatóorvossal” teendőt kap.';
+function chipsF(name, legend, opts, opt, hint) { return `<fieldset class="field"${hint ? ` aria-describedby="f-${name}-h"` : ''}><legend>${esc(legend)}${opt ? ' <span class="opt" style="font-weight:400">(nem kötelező)</span>' : ''}</legend><div class="chips">${opts.map(o => `<label class="chip"><input type="radio" name="c-${name}" value="${esc(o[0])}" data-f="${name}"><span>${esc(o[1])}</span></label>`).join('')}</div>${hint ? `<p class="field-hint" id="f-${name}-h" style="margin-top:.375rem">${esc(hint)}</p>` : ''}</fieldset>`; }
 const yesNo = [['igen', 'igen'], ['nem', 'nem']];
 /* ---------------- Személyválasztó: kereshető, legördülő lista (K4.8; CT kérése, 2026-11-19) ----------------
    Akadálymentes combobox (WAI-ARIA 1.2, listás kiegészítés): gépeléskor névre, szerepkörre és áreára szűr, az első találat kijelölve;
@@ -1039,7 +1041,7 @@ function newCasePanel(p) {
     if (f.exam === undefined) f.exam = 'MR';
     body += `<div class="fields-2">${field('exam', 'Vizsgálat', inSelect('exam', cfg.profiles[prof].exams.map(x => [x, x])))}${field('region', 'Régió', inText('region'), true)}
       ${field('from', 'Időablak: mettől', inDate('from'), true)}${field('to', 'Időablak: meddig', inDate('to'), true)}</div>
-      ${chipsF('anesthesia', 'Altatás', yesNo, true)}${field('his', 'HIS-hivatkozás a kérésre', inText('his', ' class="text-input short"'), true)}
+      ${chipsF('anesthesia', 'Altatás', yesNo, true, ANESTHESIA_HINT)}${field('his', 'HIS-hivatkozás a kérésre', inText('his', ' class="text-input short"'), true)}
       ${ownerChips(type, prof, uid)}${u.doctor ? '<p class="hint">Kérő orvosként figyelőként követed; külön értesítést nem kapsz.</p>' : ''}${appearance}`;
   } else if (type === 'labor') {
     if (f.requestedOn === undefined) f.requestedOn = today();
@@ -1335,7 +1337,7 @@ function vMunkalistak(areaArg, viewArg) {
   const myViews = T.state().views.filter(v => v.user === uid);
   const A = cfg.areas[area], who = A && !saved && (A.owner || A.deputy) ? ' · felelős: ' + (A.owner ? userName(A.owner) : 'nincs') + (A.deputy ? ' · helyettes: ' + userName(A.deputy) : '') : '';
   let h = `<div class="page-head"><div><h1 tabindex="-1" data-k="h1">${saved ? esc(saved.name) : area === 'profil' ? 'A profil összes áreája' : area === 'klinika' ? 'A klinika: amit láthatsz' : esc(A.name)}</h1>
-    <p class="lede">${esc(T.profileName(prof))} · ${esc(D.long(today()))}${saved ? ' · saját nézet, csak neked látszik' : esc(who)}</p></div>${view !== 'napirend' ? `<div class="head-actions">${viewSwitch(lvKey)}${!saved && area === 'profil' ? `<a class="btn btn-quiet" href="#/naptar?kor=osztaly&amp;profil=${prof}">Havi naptár</a>` : ''}</div>` : ''}</div>
+    <p class="lede">${esc(T.profileName(prof))} · ${esc(D.long(today()))}${saved ? ' · saját nézet, csak neked látszik' : esc(who)}</p></div>${view !== 'napirend' ? `<div class="head-actions">${viewSwitch(lvKey)}${listView(lvKey) === 'tabla' ? collapseAllBtn() : ''}${!saved && area === 'profil' ? `<a class="btn btn-quiet" href="#/naptar?kor=osztaly&amp;profil=${prof}">Havi naptár</a>` : ''}</div>` : ''}</div>
     <div class="wl${navTop ? ' is-table' : ''}${board ? ' is-board' : ''}"><nav class="wl-nav" aria-label="Áreák és nézetek"><div><h2>Áreák</h2><ul>${navArea}<li><a href="#/munkalistak/profil${profileQuery}"${!saved && area === 'profil' ? ' aria-current="page"' : ''}><span>A profil összes áreája</span></a></li>${T.isDoctor(uid) ? `<li><a href="#/munkalistak/klinika"${!saved && area === 'klinika' ? ' aria-current="page"' : ''}><span>A klinika: amit láthatsz</span></a></li>` : ''}</ul></div>
       ${navTop && !myViews.length ? '' : `<div><h2>Saját nézeteim</h2>${myViews.length ? `<ul>${myViews.map(v => `<li><a href="#/munkalistak/n-${v.id}"${saved && saved.id === v.id ? ' aria-current="page"' : ''}><span>${esc(v.name)}</span></a></li>`).join('')}</ul>` : '<p class="hint" style="margin-top:0">Még nincs. A szűrők beállítása után mentheted.</p>'}</div>`}</nav>
     <div class="wl-main">`;
@@ -1433,7 +1435,7 @@ function agendaHtml(area) {
   })();
   return `<div class="section" style="margin-top:2rem">${list.length > 1 ? `<ul class="seg" aria-label="Megbeszélések" style="margin:0 0 1.25rem">${list.map(k => `<li><a href="#/munkalistak/${area}/napirend?mb=${k}"${k === type ? ' aria-current="page"' : ''}>${esc(cfg.series[k].name)}</a></li>`).join('')}</ul>` : ''}
     <div class="agenda-top"><div><p class="lede"><strong>${esc(cap(D.dayName(sel)))}, ${esc(fmtDate(sel))}</strong> · ${esc(S.name)} · bejelentési határidő: ${esc(T.relAt(dl))}${past ? ' (lejárt; a napirend összeállt)' : ''}</p>
-    ${m4Line}${S.participants.length ? `<p class="note-line">Résztvevők: ${S.participants.map(x => esc(userName(x))).join(', ')}</p>` : ''}</div><div class="head-actions">${viewSwitch(lvKey)}${newBtn}</div></div>
+    ${m4Line}${S.participants.length ? `<p class="note-line">Résztvevők: ${S.participants.map(x => esc(userName(x))).join(', ')}</p>` : ''}</div><div class="head-actions">${viewSwitch(lvKey)}${listView(lvKey) === 'tabla' ? collapseAllBtn() : ''}${newBtn}</div></div>
     ${dates.length > 1 ? `<ul class="seg" aria-label="Alkalmak">${dates.map(d => `<li><a href="#/munkalistak/${area}/napirend?alkalom=${d}${mq}"${d === sel ? ' aria-current="page"' : ''}>${esc(fmtDate(d))}</a></li>`).join('')}</ul>` : ''}
     <p class="note-line">A napirendet senkinek nem kell összeállítania: a bejelentett esetekből magától áll össze. A hiányos bejelentés is rajta van, a hiány jelölésével.</p>
     ${np ? newCasePanel(np) : ''}</div>
@@ -1458,7 +1460,7 @@ function agendaTable(id, list, type) {
   const head = `<thead><tr>${th('c-mark', sr('Lépés'))}${th('c-pt', 'Beteg')}${th('c-taj', 'TAJ')}${th('c-what', 'Kérdés')}${yn.map(x => th('c-yn', esc(x.label))).join('')}${th('c-due', 'Bejelentő')}${th('c-act', sr('Művelet'))}</tr></thead>`;
   const its = list.map(c => ({ kind: 'case', key: 'case:' + c.id, c, late: false }));
   const body = tableGroups(its, G).map(g => { const gid = 'napirend:' + type + ':' + id + ':' + g.gid;
-    return `<tbody${ui.coll[gid] ? ' class="is-collapsed"' : ''}>${groupHead(g, cols, gid)}${g.items.map(it => agendaRowT(it.c, yn, cols)).join('')}</tbody>`; }).join('');
+    return `<tbody data-table-group${ui.coll[gid] ? ' class="is-collapsed"' : ''}>${groupHead(g, cols, gid)}${g.items.map(it => agendaRowT(it.c, yn, cols)).join('')}</tbody>`; }).join('');
   return `<table class="wt agenda-wt${yn.length ? ' has-yn' : ''}" aria-labelledby="${id}">${head}${body}</table>`;
 }
 function agendaRowT(c, yn) {
@@ -1730,7 +1732,11 @@ function editForm(c) {
     if (x.type === 'multi') return peopleField('e_' + x.k, x.label, x.opts, 'Írd be a nevét', true, { wide: true, hint: x.hint });
     if (x.type === 'person') return personField('e_' + x.k, x.label, x.opts, 'Írd be a nevét', null, true, { empty: x.empty });
     if (x.type === 'meeting') return meetingChooser('e_meeting', x.sk, '', true);
-    if (x.type === 'yn') return field('e_' + x.k, x.label, inSelect('e_' + x.k, yesNo, 'nincs megadva'), true);
+    if (x.type === 'yn') {
+      let input = inSelect('e_' + x.k, yesNo, 'nincs megadva');
+      if (x.k === 'anesthesia') input = input.replace('<select ', '<select aria-describedby="f-e_anesthesia-h" ') + `<p class="field-hint" id="f-e_anesthesia-h">${esc(ANESTHESIA_HINT)}</p>`;
+      return field('e_' + x.k, x.label, input, true);
+    }
     if (x.type === 'select') return field('e_' + x.k, x.label, inSelect('e_' + x.k, x.opts, 'nincs megadva'), true);
     if (x.type === 'date') return field('e_' + x.k, x.label, inDate('e_' + x.k), true);
     if (x.type === 'area') return `<div class="field wide"><label class="field-label" for="f-e_${x.k}">${esc(x.label)} <span class="opt">(nem kötelező)</span></label>${inArea('e_' + x.k)}</div>`;
@@ -1874,7 +1880,7 @@ function spawnTypeFields(type, prof, pt) {
   if (type === 'vizsgalat') {
     if (f.exam === undefined) f.exam = cfg.profiles[prof].exams[0] || 'MR';
     return `<div class="fields-2">${field('exam', 'Vizsgálat', inSelect('exam', cfg.profiles[prof].exams.map(x => [x, x])))}${field('region', 'Régió', inText('region'), true)}
-      ${field('from', 'Időablak: mettől', inDate('from'), true)}${field('to', 'Időablak: meddig', inDate('to'), true)}</div>${chipsF('anesthesia', 'Altatás', yesNo, true)}`;
+      ${field('from', 'Időablak: mettől', inDate('from'), true)}${field('to', 'Időablak: meddig', inDate('to'), true)}</div>${chipsF('anesthesia', 'Altatás', yesNo, true, ANESTHESIA_HINT)}`;
   }
   if (type === 'labor') {
     if (f.requestedOn === undefined) f.requestedOn = today();
@@ -2774,6 +2780,20 @@ act.undo = el => {
 /* A nézetváltó (Táblázat / Sorok, „A profil összes áreája” listán Oszlopok is): listánként és nézőnként megmarad (a böngésző tárában, a néző beállításai között) */
 act.lv = el => { const key = el.getAttribute('data-key'), v = el.getAttribute('data-lv'), uid = T.me(), pr = T.state().prefs[uid] || {}; if (v === 'oszlopok' && key !== BOARD_KEY) return; T.pref(uid, { lv: Object.assign({}, pr.lv || {}, { [key]: v }) }); ui.focus = 'lv-' + v; renderMain(); };
 /* A táblázat csoportja összecsukható; a fejléc csukva is kiírja a darabszámot és a késéseket. Újrarajzolás nélkül, a fókusz a gombon marad */
+act['lv-all'] = () => {
+  const shown = [...document.querySelectorAll('#tartalom tbody[data-table-group]:not([hidden])')];
+  const collapse = shown.some(tb => !tb.classList.contains('is-collapsed'));
+  const targets = collapse ? shown : [...document.querySelectorAll('#tartalom tbody[data-table-group].is-collapsed')];
+  targets.forEach(tb => { const b = tb.querySelector('.gh-btn[data-g]'); ui.coll[b.dataset.g] = collapse; tb.classList.toggle('is-collapsed', collapse); b.setAttribute('aria-expanded', String(!collapse)); });
+  if (!collapse) {
+    const prefixes = new Set([...document.querySelectorAll('#tartalom .gh-btn[data-g]')]
+      .map(b => b.dataset.g.split(':').slice(0, 2).join(':') + ':'));
+    Object.keys(ui.coll).forEach(key => {
+      if ([...prefixes].some(prefix => key.startsWith(prefix))) delete ui.coll[key];
+    });
+  }
+  toast(collapse ? 'Minden csoport becsukva.' : 'Minden csoport kinyitva.');
+};
 act['lv-group'] = el => { const g = el.getAttribute('data-g'); ui.coll[g] = !ui.coll[g]; el.setAttribute('aria-expanded', String(!ui.coll[g])); const tb = el.closest('tbody'); if (tb) tb.classList.toggle('is-collapsed', !!ui.coll[g]); };
 act['task-done'] = el => { const key = el.getAttribute('data-key') || 'task:' + el.getAttribute('data-id'); const r = T.ops.closeTask(el.getAttribute('data-id')); withUndo(key, 'Lezárva.', r); toast('Kész.'); renderMain(); };
 act['task-take'] = el => { T.ops.assignTask(el.getAttribute('data-id'), T.me()); toast('Elvállaltad.'); renderMain(); };

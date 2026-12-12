@@ -634,11 +634,62 @@ function spell(s) {
    betűje van (a rendszer spelling_needle-je, betegut/core/search.py), különben null */
 const SPELL_MIN_LETTERS = 3;
 function spellNeedle(q) { const sp = spell(q); return (sp.match(/\p{L}/gu) || []).length >= SPELL_MIN_LETTERS ? sp : null; }
-/* A szabad szavas illesztés: a régi találat (norm) megmarad, mellé jön az írásmód szerinti; üres keresésre null */
+/* A keresőkérdés rövidítéslistája. A rendszer ABBREVIATIONS listájával való egyezését a kereses-rovidites.test.js védi. */
+const ABBREVIATIONS = [
+  ['CNO', 'krónikus nem bakteriális osteomyelitis'],
+  ['CRMO', 'krónikus rekurráló multifokális osteomyelitis'],
+  ['JIA', 'juvenilis idiopathiás arthritis'],
+  ['SJIA', 'szisztémás juvenilis idiopathiás arthritis'],
+  ['SLE', 'szisztémás lupus erythematosus'],
+  ['JSLE', 'juvenilis szisztémás lupus erythematosus'],
+  ['JDM', 'juvenilis dermatomyositis'],
+  ['FMF', 'familiáris mediterrán láz'],
+  ['ERA', 'enthesitishez társuló arthritis'],
+  ['JSpA', 'juvenilis spondyloarthritis'],
+  ['MCTD', 'kevert kötőszöveti betegség'],
+  ['IgAV', 'IgA-vasculitis'],
+  ['HSP', 'Henoch-Schönlein purpura'],
+  ['ILD', 'intersticiális tüdőbetegség']
+];
+const ABBREVIATION_PAIRS = ABBREVIATIONS.map(pair => pair.map(s => spell(s).match(/[\p{L}\p{N}]+/gu)));
+const ABBREVIATION_FORMS = ABBREVIATION_PAIRS.flatMap(pair => pair.map(form => ({form,pair}))).sort((a,b) => b.form.length-a.form.length);
+const ABBREVIATION_LIMIT = 20, ABBREVIATION_QUERY_LIMIT = 256;
+function abbreviationPatterns(q) {
+  if(q.length>ABBREVIATION_QUERY_LIMIT)return null;
+  const original=norm(q),tokens=[...original.matchAll(/[\p{L}\p{N}]+/gu)],words=tokens.map(t=>spell(t[0]));
+  const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const phrase=form=>{const p=form.map(escape).join('[^\\p{L}\\p{N}]+');return form.length===1?'(?<![\\p{L}\\p{N}])'+p+'(?![\\p{L}\\p{N}])':p;};
+  const matches=[];let index=0;
+  while(index<tokens.length){
+    const match=ABBREVIATION_FORMS.find(({form})=>form.every((w,i)=>words[index+i]===w));
+    if(!match){index++;continue;}
+    const {form,pair}=match,other=form===pair[0]?pair[1]:pair[0],start=tokens[index].index;
+    index+=form.length;
+    matches.push({start,end:tokens[index-1].index+tokens[index-1][0].length,other});
+    if(matches.length>ABBREVIATION_LIMIT)return null;
+  }
+  if(!matches.length)return null;
+  return matches.map(({start,end,other},first)=>{
+    const parts=[escape(spell(original.slice(0,start))),phrase(other)];
+    for(const next of matches.slice(first+1)){
+      parts.push(escape(spell(original.slice(end,next.start))),'(?:'+escape(spell(original.slice(next.start,next.end)))+'|'+phrase(next.other)+')');
+      end=next.end;
+    }
+    parts.push(escape(spell(original.slice(end))));
+    return {pattern:new RegExp(parts.join(''),'u'),required:other.reduce((a,b)=>a.length>=b.length?a:b)};
+  });
+}
+/* A begépelt alak régi részszavas találatai megmaradnak. A hozzáadott rövidítés egész szó, a teljes név ragozható kifejezés.
+   Túl hosszú vagy húsznál több bővíthető előfordulást tartalmazó kérdésnél csak a régi keresés fut. */
 function textMatcher(q) {
-  const n = norm(q || ''); if (!n) return null;
-  const sp = spellNeedle(q);
-  return hay => norm(hay).indexOf(n) > -1 || (sp !== null && spell(hay).indexOf(sp) > -1);
+  const n=norm(q||'');if(!n)return null;
+  const sp=spellNeedle(q),patterns=sp!==null?abbreviationPatterns(q):null;
+  return hay=>{
+    if(norm(hay).includes(n))return true;
+    if(sp===null)return false;
+    const stored=spell(hay);
+    return stored.includes(sp)||(patterns||[]).some(({pattern,required})=>stored.includes(required)&&pattern.test(stored));
+  };
 }
 function searchPatients(q, uid) {
   uid = uid || me(); const nq = norm(q.trim()), dq = q.replace(/\D/g, '');
@@ -857,6 +908,19 @@ function areaFor(type, profileId, uid) {
 }
 const t0 = type => cfg.types[type];
 /* Az új ügy; a kapcsolt ügy indításakor is ez fut (o.rel: a kiinduló ügy és a fajta; o.relate: a bejelentés „Hivatkozás egy másik ügyre” mezője) */
+const ANESTHESIA_TASK = 'Egyeztetés az altatóorvossal';
+function anesthesiaTask(c) {
+  if (c.type !== 'vizsgalat' || c.closed || !OPEN[cat(c)] || c.data.anesthesia !== true || st.tasks.some(t => t.caseId === c.id && t.text === ANESTHESIA_TASK)) return;
+  const owners = c.owners.filter(o => isMember(o, c.profileId)).sort((a, b) => uname(a).replace(/^dr\.\s*/i, '').localeCompare(uname(b).replace(/^dr\.\s*/i, ''), 'hu') || a.localeCompare(b));
+  const defaultOwner = cfg.areas[c.areaId]?.owner;
+  const owner = owners.length > 1 && owners.includes(defaultOwner) ? defaultOwner : owners[0] || null;
+  let due = c.data.from || D.add(today(), 7);
+  if (c.data.to && c.data.to < due) due = c.data.to;
+  if (due < today()) due = today();
+  add('tasks', { id: newId('t'), caseId: c.id, text: ANESTHESIA_TASK, owner, due, done: null, created: { at: now(), by: me(), auto: 'altatas' }, spawned: null, note: '' });
+  mut('cases', c, x => hist(x, 'Új teendő: ' + ANESTHESIA_TASK + ' (a Fonal adta az altatás miatt)'));
+  audit('új teendő', c.patientId, c.id, ANESTHESIA_TASK + ' (a Fonal adta)');
+}
 function createCaseRaw(o) {
   const uid = me(), prof = o.profile || U(uid).profile, type = o.type, id = newId('k');
   const area = o.area || areaFor(type, prof, uid), a = cfg.areas[area];
@@ -895,12 +959,13 @@ function createCaseRaw(o) {
   const other = o.relate ? Cs(o.relate) : null;
   if (other && ['write', 'read'].indexOf(caseAccess(other)) > -1) add('rels', { id: newId('l'), kind: 'kapcsolodik', from: id, to: other.id, at: now(), by: uid });
   audit('új ügy', pid, id, t.name);
+  anesthesiaTask(c);
   return id;
 }
 ops.createCase = o => tx('Új ügy', () => createCaseRaw(o));
 /* Lépésváltás; a lépések között nincs kötött átmenet (K4.4) */
 ops.step = (id, stepId, extra) => tx('Lépés', () => {
-  const c = Cs(id), before = cat(c), oldStep = c.step;
+  const c = Cs(id), before = cat(c), oldStep = c.step, was = c.data.anesthesia;
   mut('cases', c, x => {
     x.step = stepId;
     const nc = cat(x);
@@ -917,6 +982,7 @@ ops.step = (id, stepId, extra) => tx('Lépés', () => {
     if (old && !old.closed) mut('cases', old, x => { x.closed = { reason: 'megújítva', at: now(), by: me() }; hist(x, 'Lezárva: megújítva (az új engedély érvénybe lépett)'); });
   }
   audit('lépés', c.patientId, id, stepLabel(c, stepId));
+  if (was !== true) anesthesiaTask(c);
 });
 ops.close = (id, reason, extra) => tx('Lezárás', () => {
   const c = Cs(id);
@@ -965,12 +1031,14 @@ ops.newRequestFrom = id => tx('Új kérelem', () => {
   add('rels', { id: newId('l'), kind: c.type === 'vizsgalat' ? 'ujeloj' : 'ujkerelem', from: id, to: nid, at: now(), by: me() });
   mut('cases', c, x => { hist(x, c.type === 'vizsgalat' ? 'Új előjegyzés indult' : 'Új kérelem indult'); });
   audit('új kérelem', c.patientId, nid);
+  anesthesiaTask(Cs(nid));
   return nid;
 });
 ops.update = (id, patch, baseVer) => {
   const c = Cs(id);
   if (baseVer && c.ver !== baseVer) return { conflict: true, current: clone(c) };
   return tx('Adatok', () => {
+    const was = c.data.anesthesia;
     mut('cases', c, x => {
       if (patch.data) Object.assign(x.data, patch.data);
       ['due', 'owners', 'watchers', 'title', 'note', 'meeting'].forEach(k => { if (patch[k] !== undefined) x[k] = patch[k]; });
@@ -979,6 +1047,7 @@ ops.update = (id, patch, baseVer) => {
       hist(x, patch.text || 'Adatok módosítva');
     });
     audit('módosítás', c.patientId, id, patch.text || '');
+    if (was !== true) anesthesiaTask(c);
   });
 };
 ops.decide = (id, o, baseVer) => {
@@ -1466,6 +1535,7 @@ BT.tar = {
   leaderScope, summary, closedByReason, metrics, periodNames, searchPatients, search, usedLabels, searchDuty, dutyVisible, mergeConflicts, mergeBlocked, meetingsAhead,
   checkTaj, wardProfiles, nextMeeting, meetingDeadline, missingFields, remindersFor, ops, undo, draftOf, norm, spell, textMatcher,
   spellNeedle, spellRules: () => ({ replacements: SPELL.map(r => r.slice()), patterns: SPELL_PATTERNS.map(r => [r[0].source, r[1]]), minLetters: SPELL_MIN_LETTERS }),
+  abbreviations: () => ABBREVIATIONS.map(pair => pair.slice()),
   isMainAdmin, isActive, adminSource, isAdminOf, adminProfiles, canGrant, headOf, toMainAdmin, requestsFor, account, pendingFor, checkMail, seesSummary,
   flowOf, isMeet, variant, remindOf, seriesName, membersOf, memberLoad, stepBase, variantOnArea, plusUsed,
   relWord, relBetween, originOf, linkedOf, openTasksOf, areaFor, spawnTypes, titleFromTask, spawnClosesTask: SPAWN_CLOSES_TASK, leavingOwners
